@@ -42,6 +42,11 @@ class FoundationServiceProvider extends BaseServiceProvider
         // public/ (admin screen scripts and styles), see Support\Assets.
         Assets::registerRoutes();
 
+        // The device's time zone, set by the browser (not encrypted): see Support\LocalTime.
+        if (method_exists(\Illuminate\Cookie\Middleware\EncryptCookies::class, 'except')) {
+            \Illuminate\Cookie\Middleware\EncryptCookies::except([\Iquesters\Foundation\Support\LocalTime::COOKIE, \Iquesters\Foundation\Support\LocalTime::FORMAT_COOKIE]);
+        }
+
         // 'laravel-assets' is re-published by the app after every `composer update`.
         $this->publishes([
             __DIR__.'/../public' => public_path('vendor/foundation'),

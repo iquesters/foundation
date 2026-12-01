@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (dates and times the way each viewer wants)
+- **`LocalTime`** (`Iquesters\Foundation\Support\LocalTime`): dates and times in each viewer's own **time zone, date format and clock**. Display only: the database, `app.timezone` and every rule stay as they are.
+  - `show($time, $style)`: a moment stored in UTC (registered, paid, submitted). `showWall($time, $style)` / `wall()`: a clock time people typed and stored as typed (an event's start), read in `display_timezone` and shown in the viewer's zone (6:00 PM IST is 12:30 PM in London). `date($date, $style)`: a date on its own (a membership's validity), in the viewer's date format. `format($time, 'Y-m-d H:i')`: a fixed format in the viewer's zone (CSV). `style()`: the PHP format of a style.
+  - Styles: `date`, `day` (with weekday), `short` (no year), `long`, `longday`, `time`, `datetime`, `daytime`, `shorttime`.
+  - Date formats: `dmy` (3 Jan 2027), `mdy` (Jan 3, 2027), `dmy_num` (03/01/2027), `mdy_num` (01/03/2027), `ymd` (2027-01-03); clock `12` or `24`.
+  - Each preference, first that is set: the person's own choice (`preferencesUsing()`, registered by user-management), their device's (cookies `iq_tz` and `iq_fmt`, set by user-interface's app.js), the browser's zone this session, the new settings **`display_timezone`**, **`display_date_format`**, **`display_clock`**, then UTC / `dmy` / 12-hour.
+  - `fromInput($typed)`: a time typed in a form (in the typist's zone) as the UTC moment to store; `toInput($utc)`: back as a form value in their zone.
+  - `as($preferences, fn)`: format for someone else (an email's recipient): their choice, then what their device had at their last sign-in (`detected_*`), never the device of whoever is acting.
+  - The order is now: the person's choice, their device now, their device at their last sign-in (`detected_*`, saved by user-management), the settings, then UTC / `dmy` / 12-hour.
+  - `html($time, $style, $withZone)`: a `<time datetime="…Z">` tag. On a visitor's first page (the server doesn't know them yet, `knowsViewer()`), it is marked `data-local` so user-interface's local-time script (added to every page) rewrites it in the browser's own zone and format straight away. Styles `month` and `daynum` added (calendar tiles).
+- The `iq_tz` and `iq_fmt` cookies are left unencrypted (the browser writes them). `DateTimeHelper` uses the same zone and format. `POST /timezone` accepts only a real time zone.
+
+## [2.2.0] – 2026-11-28
+
 ### Added (mobile numbers of every country)
 - **`Phone`** (`Iquesters\Foundation\Support\Phone`), with Google's libphonenumber (`giggsey/libphonenumber-for-php-lite`, new dependency): `isValid($code, $number)` (a mobile number of that country; spaces, dashes and a leading 0 are fine), `format()` (`+91 98000 00001`), `options()` (every country for a select, the usual ones first: India, UAE, USA, Canada, UK, the Gulf…), `codes()`, `countryName()`, `example()`.
 - **`MobileNumber` validation rule** (`Iquesters\Foundation\Rules\MobileNumber`): the number must be valid for the country code next to it (`phone` → `phone_code`, `guests.2.phone` → `guests.2.phone_code`), e.g. *Enter a valid India mobile number (e.g. 081234 56789), without the country code.*

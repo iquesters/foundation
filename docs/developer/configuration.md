@@ -49,6 +49,9 @@ written to `master_data` / `master_data_metas` by `php artisan foundation:seed`.
 | Key | DB meta key | Default | Purpose |
 |---|---|---|---|
 | `admin_roles` | `ADMIN_ROLES` | `super-admin` | Deprecated compatibility setting. It cannot grant platform authority; `ensure.admin` and the transitional generic entity API accept only the web-guard `super-admin`. Tenant administration uses explicit scoped assignments. |
+| `display_timezone` | `DISPLAY_TIMEZONE` | empty (`app.timezone`) | The zone times are shown in when the viewer's device hasn't said (emails, a first visit), e.g. `Asia/Kolkata`. Display only; storage stays UTC. See `Support\LocalTime`. |
+| `display_date_format` | `DISPLAY_DATE_FORMAT` | `dmy` | Date format when neither the person (Settings) nor their device has said: `dmy` (3 Jan 2027), `mdy` (Jan 3, 2027), `dmy_num`, `mdy_num`, `ymd` |
+| `display_clock` | `DISPLAY_CLOCK` | `12` | Clock in that case: `12` or `24` |
 
 `admin_roles` no longer changes authorization. Existing stored values are retained without granting platform access; see `docs/track-b-security.md`. The web-guard `super-admin` role is the sole platform authority
 out. An empty value falls back to the default. Use `EnsureAdmin::roles()` to get the effective list.
