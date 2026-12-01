@@ -18,7 +18,8 @@ Route::middleware('web')->group(function () {
     // Browser timezone POST route
     // -----------------------------
     Route::post('/timezone', function (Request $request) {
-        if ($request->timezone) {
+        // Only a real time zone (a bad value would break every page that shows a time).
+        if (\Iquesters\Foundation\Support\LocalTime::isZone($request->timezone)) {
             session(['timezone' => $request->timezone]);
         }
 
