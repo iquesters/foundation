@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- **`PersonName::real($user)`** (`Iquesters\Foundation\Support\PersonName`): the account's name for prefilling a form's *Name*, or null when it is only the name guessed at sign-up (from the email: `pritam@…` → *Pritam*; from a phone: *User 0001*; or an email or phone itself). `isGuessed($name, $email, $phone)` for the check alone. `confirmedUsing(fn ($user) => bool)`: a name known to be the person's own (user-management registers it) is used even when it looks like the guess; never one with `@`.
+
+## [2.3.1] – 2026-12-01
+
 ### Fixed
 - **Older time zone names browsers still report are accepted** (e.g. `Asia/Calcutta` for Asia/Kolkata, `Asia/Saigon`): such a device was taken as unknown and shown UTC. `LocalTime::isZone()` now includes them.
 
