@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Support;
 
 use Carbon\Carbon;
 use DateTimeInterface;
+use Illuminate\Http\Request;
 use Iquesters\Foundation\Enums\Module;
 use Throwable;
 
@@ -377,7 +378,7 @@ class LocalTime
         }
     }
 
-    private static function request(): ?\Illuminate\Http\Request
+    private static function request(): ?Request
     {
         try {
             return app()->bound('request') ? request() : null;

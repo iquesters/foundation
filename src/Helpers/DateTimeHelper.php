@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Helpers;
 
 use Carbon\Carbon;
 use DateTimeInterface;
+use Iquesters\Foundation\Support\LocalTime;
 
 class DateTimeHelper
 {
@@ -15,7 +16,7 @@ class DateTimeHelper
     private static function resolveDate(string|DateTimeInterface $time): Carbon
     {
         // The viewer's zone: the device's (cookie), the session's, the display_timezone setting, UTC.
-        return Carbon::parse($time)->setTimezone(\Iquesters\Foundation\Support\LocalTime::zone());
+        return Carbon::parse($time)->setTimezone(LocalTime::zone());
     }
 
     /**
@@ -140,7 +141,7 @@ class DateTimeHelper
     private static function displayFromLocal(string|DateTimeInterface $time, string $fallback): string
     {
         try {
-            return self::resolveDate($time)->format(\Iquesters\Foundation\Support\LocalTime::style('time'));
+            return self::resolveDate($time)->format(LocalTime::style('time'));
         } catch (\Throwable) {
             return $fallback;
         }
@@ -149,7 +150,7 @@ class DateTimeHelper
     private static function displayDateTimeFromLocal(string|DateTimeInterface $time, string $fallback): string
     {
         try {
-            return self::resolveDate($time)->format(\Iquesters\Foundation\Support\LocalTime::style('datetime'));
+            return self::resolveDate($time)->format(LocalTime::style('datetime'));
         } catch (\Throwable) {
             return $fallback;
         }
@@ -170,7 +171,7 @@ class DateTimeHelper
     private static function displayFromUserSettings(string|DateTimeInterface $time, string $fallback): string
     {
         try {
-            return self::resolveDate($time)->format(\Iquesters\Foundation\Support\LocalTime::style('time'));
+            return self::resolveDate($time)->format(LocalTime::style('time'));
         } catch (\Throwable) {
             return $fallback;
         }
@@ -179,7 +180,7 @@ class DateTimeHelper
     private static function displayDateTimeFromUserSettings(string|DateTimeInterface $time, string $fallback): string
     {
         try {
-            return self::resolveDate($time)->format(\Iquesters\Foundation\Support\LocalTime::style('datetime'));
+            return self::resolveDate($time)->format(LocalTime::style('datetime'));
         } catch (\Throwable) {
             return $fallback;
         }

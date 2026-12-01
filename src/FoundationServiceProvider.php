@@ -4,6 +4,7 @@ namespace Iquesters\Foundation;
 
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Foundation\Http\Middleware\EnsureActiveAccount;
@@ -12,6 +13,7 @@ use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
 use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationTypes;
+use Iquesters\Foundation\Support\LocalTime;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
 
 /**
@@ -43,8 +45,8 @@ class FoundationServiceProvider extends BaseServiceProvider
         Assets::registerRoutes();
 
         // The device's time zone, set by the browser (not encrypted): see Support\LocalTime.
-        if (method_exists(\Illuminate\Cookie\Middleware\EncryptCookies::class, 'except')) {
-            \Illuminate\Cookie\Middleware\EncryptCookies::except([\Iquesters\Foundation\Support\LocalTime::COOKIE, \Iquesters\Foundation\Support\LocalTime::FORMAT_COOKIE]);
+        if (method_exists(EncryptCookies::class, 'except')) {
+            EncryptCookies::except([LocalTime::COOKIE, LocalTime::FORMAT_COOKIE]);
         }
 
         // 'laravel-assets' is re-published by the app after every `composer update`.
