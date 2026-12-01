@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Older time zone names browsers still report are accepted** (e.g. `Asia/Calcutta` for Asia/Kolkata, `Asia/Saigon`): such a device was taken as unknown and shown UTC. `LocalTime::isZone()` now includes them.
+
+## [2.3.0] – 2026-12-01
+
 ### Added (dates and times the way each viewer wants)
 - **`LocalTime`** (`Iquesters\Foundation\Support\LocalTime`): dates and times in each viewer's own **time zone, date format and clock**. Display only: the database, `app.timezone` and every rule stay as they are.
   - `show($time, $style)`: a moment stored in UTC (registered, paid, submitted). `showWall($time, $style)` / `wall()`: a clock time people typed and stored as typed (an event's start), read in `display_timezone` and shown in the viewer's zone (6:00 PM IST is 12:30 PM in London). `date($date, $style)`: a date on its own (a membership's validity), in the viewer's date format. `format($time, 'Y-m-d H:i')`: a fixed format in the viewer's zone (CSV). `style()`: the PHP format of a style.

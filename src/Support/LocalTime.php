@@ -308,9 +308,13 @@ class LocalTime
         return self::isZone(config('app.timezone')) ? config('app.timezone') : 'UTC';
     }
 
+    /**
+     * A real time zone, including the older names browsers and phones still
+     * report (e.g. "Asia/Calcutta" for Asia/Kolkata, "Asia/Saigon").
+     */
     public static function isZone(mixed $zone): bool
     {
-        return is_string($zone) && $zone !== '' && in_array($zone, \DateTimeZone::listIdentifiers(), true);
+        return is_string($zone) && $zone !== '' && in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
     }
 
     /**
