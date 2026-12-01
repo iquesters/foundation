@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Support;
 
 use Carbon\Carbon;
 use DateTimeInterface;
+use Illuminate\Http\Request;
 use Iquesters\Foundation\Enums\Module;
 use Throwable;
 
@@ -308,9 +309,13 @@ class LocalTime
         return self::isZone(config('app.timezone')) ? config('app.timezone') : 'UTC';
     }
 
+    /**
+     * A real time zone, including the older names browsers and phones still
+     * report (e.g. "Asia/Calcutta" for Asia/Kolkata, "Asia/Saigon").
+     */
     public static function isZone(mixed $zone): bool
     {
-        return is_string($zone) && $zone !== '' && in_array($zone, \DateTimeZone::listIdentifiers(), true);
+        return is_string($zone) && $zone !== '' && in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
     }
 
     /**
@@ -373,7 +378,7 @@ class LocalTime
         }
     }
 
-    private static function request(): ?\Illuminate\Http\Request
+    private static function request(): ?Request
     {
         try {
             return app()->bound('request') ? request() : null;

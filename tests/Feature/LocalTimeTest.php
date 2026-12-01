@@ -34,6 +34,9 @@ class LocalTimeTest extends TestCase
         ConfProvider::from(Module::FOUNDATION)->update(['display_timezone' => 'Asia/Kolkata']);
         $this->get('/__when')->assertSee('5:11 PM IST');
 
+        // An older name many browsers still report (Asia/Calcutta = Asia/Kolkata): accepted.
+        $this->withUnencryptedCookie(LocalTime::COOKIE, 'Asia/Calcutta')->get('/__when')->assertSee('5:11 PM IST Asia/Calcutta');
+
         // Not a real zone in the cookie: ignored.
         $this->withUnencryptedCookie(LocalTime::COOKIE, 'Mars/Base')->get('/__when')->assertSee('5:11 PM IST');
     }

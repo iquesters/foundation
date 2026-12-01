@@ -12,6 +12,7 @@ use Iquesters\Foundation\Http\Controllers\ModuleDashboardController;
 use Iquesters\Foundation\Http\Controllers\NavigationController;
 use Iquesters\Foundation\Http\Controllers\NavigationItemController;
 use Iquesters\Foundation\Http\Controllers\QueueManagementController;
+use Iquesters\Foundation\Support\LocalTime;
 
 Route::middleware('web')->group(function () {
     // -----------------------------
@@ -19,7 +20,7 @@ Route::middleware('web')->group(function () {
     // -----------------------------
     Route::post('/timezone', function (Request $request) {
         // Only a real time zone (a bad value would break every page that shows a time).
-        if (\Iquesters\Foundation\Support\LocalTime::isZone($request->timezone)) {
+        if (LocalTime::isZone($request->timezone)) {
             session(['timezone' => $request->timezone]);
         }
 
