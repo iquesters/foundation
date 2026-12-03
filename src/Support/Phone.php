@@ -72,6 +72,41 @@ class Phone
         return $parsed ? PhoneNumberUtil::getInstance()->format($parsed, PhoneNumberFormat::INTERNATIONAL) : null;
     }
 
+    /**
+     * A stored number as a form's two fields: [code, number], e.g.
+     * "+919800000001" or "+91 98000 00001" → ["+91", "98000 00001"].
+     * Without a "+" it is read as a number of $defaultCode. Empty: [$defaultCode, ''].
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function split(?string $phone, string $defaultCode = '+91'): array
+    {
+        $phone = trim((string) $phone);
+        if ($phone === '') {
+            return [$defaultCode, ''];
+        }
+        try {
+            $util = PhoneNumberUtil::getInstance();
+            $parsed = str_starts_with($phone, '+')
+                ? $util->parse($phone, null)
+                : $util->parse($phone, self::region($defaultCode) ?? 'IN');
+            $national = $util->format($parsed, PhoneNumberFormat::NATIONAL);
+
+            return ['+'.$parsed->getCountryCode(), ltrim($national, '0 ') ?: (string) $parsed->getNationalNumber()];
+        } catch (\Throwable $e) {
+            // Not a number libphonenumber reads: the longest known code it starts with, else as typed.
+            $codes = self::codes();
+            usort($codes, fn ($a, $b) => strlen($b) <=> strlen($a));
+            foreach ($codes as $code) {
+                if (str_starts_with($phone, $code)) {
+                    return [$code, trim(substr($phone, strlen($code)))];
+                }
+            }
+
+            return [$defaultCode, $phone];
+        }
+    }
+
     /** The country a code belongs to, for messages ("India"; "United States" for +1). */
     public static function countryName(?string $code): ?string
     {

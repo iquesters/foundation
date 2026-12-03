@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Added
+- **`PersonPhone::real($user)`** (`Iquesters\Foundation\Support\PersonPhone`): the account's mobile as `[code, number]` for prefilling a form's country code and mobile, only when it is the person's own: verified (signed in with it by code, `phone_verified_at`) or saved by them in Settings (`confirmedUsing()`, registered by user-management); a number an admin typed is not prefilled.
+- **`Phone::split($phone)`**: a stored number as `[code, number]`, however it was written (`+919800000001`, `+91 98000 00001`, or no code: the default).
+
+## [2.4.0] – 2026-12-01
+
+### Added
 - **`PersonName::real($user)`** (`Iquesters\Foundation\Support\PersonName`): the account's name for prefilling a form's *Name*, or null when it is only the name guessed at sign-up (from the email: `pritam@…` → *Pritam*; from a phone: *User 0001*; or an email or phone itself). `isGuessed($name, $email, $phone)` for the check alone. `confirmedUsing(fn ($user) => bool)`: a name known to be the person's own (user-management registers it) is used even when it looks like the guess; never one with `@`.
 
 ## [2.3.1] – 2026-12-01
