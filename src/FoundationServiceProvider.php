@@ -9,6 +9,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Foundation\Http\Middleware\EnsureActiveAccount;
 use Iquesters\Foundation\Http\Middleware\EnsureAdmin;
+use Iquesters\Foundation\Http\Middleware\EnsureHostAccess;
 use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
@@ -77,6 +78,8 @@ class FoundationServiceProvider extends BaseServiceProvider
         // auth services. Guest callbacks and internal service calls have no user.
         $kernel->appendMiddlewareToGroup('web', EnsureActiveAccount::class);
         $kernel->appendMiddlewareToGroup('api', EnsureActiveAccount::class);
+        // A hosts-only site (FoundationConf host_admins_only, off by default): web pages only.
+        $kernel->appendMiddlewareToGroup('web', EnsureHostAccess::class);
         $kernel->addToMiddlewarePriorityAfter(
             AuthenticatesRequests::class,
             EnsureActiveAccount::class

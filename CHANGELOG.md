@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Added
+- **A hosts-only site and a separate public site** (e.g. host.shoz.in for hosts, shoz.in for attendees). New settings (FoundationConf): `public_site_url` (where attendees use the product; empty: this app), `host_admins_only` (off by default: a signed-in person who is neither a super-admin nor an organisation's admin can only sign in or out and start hosting; other pages send them to Start hosting, route `host.start`, or the public site; APIs are not affected) and `host_open_routes` (the route names always open).
+- `Support\PublicSite`: `url($path)` and `route($name, $params)` for attendee links (the same path on the public site when there is one), `pagesOn($module)`.
+- Middleware `public.pages:{module}`: a module's attendee pages switched by that module's own `public_pages` setting; off, a page opened by link redirects to the same path on the public site (old links keep working), anything else is not found.
+- `Security\HostAccess::isHost($user)`: a super-admin or an organisation's admin; the organisation module answers which organisations (`resolveUsing()`).
 - **`PersonPhone::real($user)`** (`Iquesters\Foundation\Support\PersonPhone`): the account's mobile as `[code, number]` for prefilling a form's country code and mobile, only when it is the person's own: verified (signed in with it by code, `phone_verified_at`) or saved by them in Settings (`confirmedUsing()`, registered by user-management); a number an admin typed is not prefilled.
 - **`Phone::split($phone)`**: a stored number as `[code, number]`, however it was written (`+919800000001`, `+91 98000 00001`, or no code: the default).
 
