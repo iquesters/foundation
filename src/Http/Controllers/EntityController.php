@@ -14,6 +14,7 @@ use Iquesters\Foundation\Services\Schema\EntitySchemaService;
 use Iquesters\Foundation\Support\EntityPermission;
 use Iquesters\Foundation\Support\EntityTableName;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Foundation\Support\Uid;
 
 class EntityController extends Controller
 {
@@ -152,7 +153,7 @@ class EntityController extends Controller
 
             // Create entity
             $entity = new Entity;
-            $entity->uid = Str::ulid();
+            $entity->uid = Uid::make();
             $entity->ref_module = $validated['ref_module'];
             $entity->entity_name = $validated['entity_name'];
             $entity->slug = $slug; // ✅ explicitly assigned
@@ -848,7 +849,7 @@ class EntityController extends Controller
 
             case 'char':
                 if ($name === 'uid') {
-                    $column = $table->ulid('uid')->unique();
+                    $column = $table->uuid('uid')->unique();
                 } else {
                     $column = $table->char($name, 255);
                 }

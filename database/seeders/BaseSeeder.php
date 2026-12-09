@@ -12,6 +12,7 @@ use Iquesters\Foundation\Services\Navigation\NavigationSync;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * BaseModuleWithEntitiesSeeder
@@ -114,7 +115,7 @@ abstract class BaseSeeder extends Seeder
         DB::table('modules')->updateOrInsert(
             ['name' => $this->moduleName],
             [
-                'uid' => (string) Str::ulid(),
+                'uid' => Uid::make(),
                 'description' => $this->description,
                 'status' => 'active',
                 'updated_at' => now(),
@@ -200,7 +201,7 @@ abstract class BaseSeeder extends Seeder
 
             // Insert or update entity
             $entityData = [
-                'uid' => $existingEntity->uid ?? (string) Str::ulid(),
+                'uid' => $existingEntity->uid ?? Uid::make(),
                 'ref_module' => $moduleId,
                 'entity_name' => $entityName,
                 'slug' => $slug,
@@ -401,7 +402,8 @@ abstract class BaseSeeder extends Seeder
             if (! $existing) {
                 // Insert new table schema
                 DB::table('table_schemas')->insert([
-                    'uid' => (string) Str::ulid(),
+                    // user-interface's table: its own uid form (see Uid::makeFor()).
+                    'uid' => Uid::makeFor('table_schemas'),
                     'slug' => $schemaDef['slug'],
                     'name' => $schemaDef['name'],
                     'description' => $schemaDef['description'] ?? null,
@@ -530,7 +532,7 @@ abstract class BaseSeeder extends Seeder
                 DB::table('queues')->updateOrInsert(
                     ['name' => $queueName],
                     [
-                        'uid' => (string) Str::ulid(),
+                        'uid' => Uid::make(),
                         'description' => ucfirst($queueName),
                         'status' => 'active',
                         'created_by' => null,
