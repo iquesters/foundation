@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 use Iquesters\Foundation\Http\Middleware\EnsureActiveAccount;
 use Iquesters\Foundation\Http\Middleware\EnsureAdmin;
 use Iquesters\Foundation\Http\Middleware\EnsureHostAccess;
+use Iquesters\Foundation\Http\Middleware\PublicPages;
 use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
@@ -86,6 +87,9 @@ class FoundationServiceProvider extends BaseServiceProvider
         );
         if (method_exists($kernel, 'addToMiddlewarePriorityBefore')) {
             $kernel->addToMiddlewarePriorityBefore(SubstituteBindings::class, EnsureAdmin::class);
+            // A module's attendee pages switched off (public.pages:{module}) go to the public site
+            // before the sign-in check, so an old link opened while signed out lands there too.
+            $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, PublicPages::class);
         }
     }
 }

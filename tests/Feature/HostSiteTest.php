@@ -116,10 +116,16 @@ class HostSiteTest extends TenantAuthorizationFixture
             Route::get('/o/{key}', fn () => 'community page');
             Route::post('/o/{key}', fn () => 'sent');
         });
+        // A signed-in attendee page (as the modules declare them: auth outside, public.pages inside).
+        Route::middleware(['web', 'auth'])->group(function () {
+            Route::middleware('public.pages:pages-off')->get('/events/{uid}', fn () => 'registration');
+        });
 
         $this->get('/o/club?ref=wa')->assertNotFound(); // no public site set
         $this->conf()->public_site_url = 'https://public.example.test';
         $this->get('/o/club?ref=wa')->assertRedirect('https://public.example.test/o/club?ref=wa');
+        // An old link opened while signed out goes to the public site, not to this site's sign-in.
+        $this->get('/events/E1?register=1')->assertRedirect('https://public.example.test/events/E1?register=1');
         $this->post('/o/club')->assertNotFound();
         $this->assertSame('https://public.example.test/pay/1', PublicSite::url('pay/1'));
         Route::get('/pay/{uid}', fn () => 'pay')->name('pay.show');
