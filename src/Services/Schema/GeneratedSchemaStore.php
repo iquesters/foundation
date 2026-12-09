@@ -3,9 +3,9 @@
 namespace Iquesters\Foundation\Services\Schema;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Contracts\SchemaModels;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Stores generated form and table schemas (the models are bound by
@@ -47,7 +47,8 @@ class GeneratedSchemaStore
         $model = $this->model($kind);
 
         return $model::create($attributes + $createOnly + [
-            'uid' => (string) Str::ulid(),
+            // user-interface's form/table schemas: their own uid form (see Uid::makeFor()).
+            'uid' => Uid::makeFor((new $model)->getTable()),
             'extra_info' => [],
             'status' => EntityStatus::ACTIVE,
             'created_by' => auth()->id(),

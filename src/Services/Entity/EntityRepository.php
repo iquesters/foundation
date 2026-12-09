@@ -5,11 +5,11 @@ namespace Iquesters\Foundation\Services\Entity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Query\DynamicEntityListQuery;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Data access for the generic entity API: list/find/create/update/soft-delete
@@ -218,7 +218,7 @@ class EntityRepository
 
         if (! $isUpdate) {
             if (in_array('uid', $columns, true) && empty($data['uid'])) {
-                $data['uid'] = (string) Str::ulid();
+                $data['uid'] = Uid::makeFor($table);
             }
             $set('status', EntityStatus::ACTIVE);
             $set('created_by', $userId);

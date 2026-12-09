@@ -7,12 +7,12 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\NavigationItem;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Admin → Navigation: each module's sidebar items and their tabs (child
@@ -52,9 +52,9 @@ class NavigationItemController extends Controller
         $data = $this->validated($request, $module);
 
         $item = NavigationItem::create($data + [
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'ref_module' => $module->id,
-            'key' => $module->name.'.custom-'.Str::lower((string) Str::ulid()),
+            'key' => $module->name.'.custom-'.Uid::make(),
             'source' => NavigationItem::SOURCE_ADMIN,
             'created_by' => auth()->id(),
             'updated_by' => auth()->id(),

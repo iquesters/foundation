@@ -4,11 +4,11 @@ namespace Iquesters\Foundation\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\Navigation;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Foundation\Support\Uid;
 
 class NavigationController extends Controller
 {
@@ -39,7 +39,7 @@ class NavigationController extends Controller
             $primaryNav = Navigation::firstOrCreate(
                 ['name' => 'primary_navigation'],
                 [
-                    'uid' => (string) Str::ulid(),
+                    'uid' => Uid::make(),
                     'status' => 'active',
                     'created_by' => $userId,
                 ]
@@ -101,7 +101,7 @@ class NavigationController extends Controller
                         'ref_parent' => $module->id,
                     ],
                     [
-                        'uid' => (string) Str::ulid(),
+                        'uid' => Uid::make(),
                         'status' => 'active',
                         'created_by' => $userId,
                     ]
@@ -200,7 +200,7 @@ class NavigationController extends Controller
             $navigation = Navigation::firstOrCreate(
                 ['name' => $navigationName],
                 [
-                    'uid' => (string) Str::ulid(),
+                    'uid' => Uid::make(),
                     'status' => 'active',
                     'created_by' => auth()->id(),
                 ]
@@ -292,7 +292,7 @@ class NavigationController extends Controller
                     $navigation = Navigation::firstOrCreate(
                         ['name' => 'primary_navigation'],
                         [
-                            'uid' => (string) Str::ulid(),
+                            'uid' => Uid::make(),
                             'status' => 'active',
                             'created_by' => $userId,
                         ]
@@ -325,7 +325,7 @@ class NavigationController extends Controller
                         $navigation = Navigation::firstOrCreate(
                             ['name' => $navigationName],
                             [
-                                'uid' => (string) Str::ulid(),
+                                'uid' => Uid::make(),
                                 'status' => 'active',
                                 'created_by' => $userId,
                             ]

@@ -1,0 +1,146 @@
+<?php
+
+namespace Iquesters\Foundation\Support;
+
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Symfony\Component\Uid\Ulid;
+
+/**
+ * Record ids (`uid`): UUIDv7, the standard time-ordered UUID (RFC 9562), e.g.
+ * `019b0a6e-4c3f-7d2a-9b1e-5f0c2d8a7e61`. Before, they were ULIDs (26 characters,
+ * e.g. `01M987GVCTSJ0C3HXQ4JJ1P48R`).
+ *
+ * An old ULID becomes a UUIDv7 by one fixed rule (fromLegacy()): the same 128 bits, with the
+ * version (7) and variant bits set. Its time stays first, so the order by time is unchanged,
+ * and the same ULID always gives the same UUID, so a link, a QR code or a reference saved
+ * anywhere can be converted without a lookup. Each module's upgrade migration converts its
+ * rows that way and keeps the old value in `legacy_uid` (see UidUpgrade).
+ *
+ * Old links keep working: a module that has moved over says so (acceptLegacyFor()), and the
+ * ConvertLegacyUids middleware turns old ULIDs in its addresses into the new uids.
+ */
+final class Uid
+{
+    /** For routes: `->where('uid', Uid::PATTERN)`. A UUID, or an old ULID (converted by ConvertLegacyUids). */
+    public const PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}';
+
+    /** The length of a uid column (`char(36)`). */
+    public const LENGTH = 36;
+
+    /** The length of an old ULID (`legacy_uid`). */
+    public const LEGACY_LENGTH = 26;
+
+    /** @var array<int, string> Namespaces whose routes take old ULIDs (see acceptLegacyFor()). */
+    private static array $legacyNamespaces = [];
+
+    /** A new uid: a UUIDv7, lower case. */
+    public static function make(): string
+    {
+        return strtolower((string) Str::uuid7());
+    }
+
+    /**
+     * A new uid for a row of a table that another module owns (e.g. an entity's table, or
+     * user-interface's table_schemas written by a seeder here): a UUIDv7, or a ULID while that
+     * table's uid column is still 26 wide (its module not moved over yet).
+     */
+    public static function makeFor(string $table, string $column = 'uid'): string
+    {
+        static $widths = [];
+        $key = $table.'.'.$column;
+        if (! array_key_exists($key, $widths)) {
+            $widths[$key] = null;
+            try {
+                $info = collect(Schema::getColumns($table))->firstWhere('name', $column);
+                if ($info && preg_match('/\((\d+)\)/', (string) ($info['type'] ?? ''), $m)) {
+                    $widths[$key] = (int) $m[1];
+                }
+            } catch (\Throwable) {
+                // No such table or no database: a UUID.
+            }
+        }
+
+        return $widths[$key] !== null && $widths[$key] < self::LENGTH ? (string) Str::ulid() : self::make();
+    }
+
+    /** A UUID in the usual 8-4-4-4-12 form (any version, either case). */
+    public static function isUuid(mixed $value): bool
+    {
+        return is_string($value)
+            && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value) === 1;
+    }
+
+    /** An old ULID (26 Crockford base32 characters, either case). */
+    public static function isLegacy(mixed $value): bool
+    {
+        return is_string($value)
+            && preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i', $value) === 1;
+    }
+
+    /** A uid in either form. */
+    public static function is(mixed $value): bool
+    {
+        return self::isUuid($value) || self::isLegacy($value);
+    }
+
+    /**
+     * The UUIDv7 an old ULID became: its 128 bits with the version set to 7 and the RFC 9562
+     * variant, so the time (the first 48 bits) is kept.
+     */
+    public static function fromLegacy(string $ulid): string
+    {
+        $bytes = Ulid::fromString(strtoupper($ulid))->toBinary();
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x70);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'.substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'.substr($hex, 20);
+    }
+
+    /**
+     * The uid to look up: an old ULID becomes its UUID, a UUID is lower-cased, anything else
+     * is given back as it is (e.g. a slug).
+     */
+    public static function normalize(mixed $value): mixed
+    {
+        if (self::isLegacy($value)) {
+            return self::fromLegacy($value);
+        }
+
+        return self::isUuid($value) ? strtolower($value) : $value;
+    }
+
+    /**
+     * A module whose uids are UUIDs now (its upgrade migration converts its rows): old ULIDs
+     * in the addresses of its routes (controllers under this namespace, or this one controller
+     * class) are converted by
+     * ConvertLegacyUids. Called from the module's service provider, e.g.
+     * `Uid::acceptLegacyFor('Iquesters\\Event\\')`. A module that hasn't moved over keeps its
+     * ULIDs and is left alone.
+     */
+    public static function acceptLegacyFor(string $namespace): void
+    {
+        $namespace = trim($namespace, '\\').'\\';
+        if (! in_array($namespace, self::$legacyNamespaces, true)) {
+            self::$legacyNamespaces[] = $namespace;
+        }
+    }
+
+    /** Whether a route's controller belongs to a module that converts old ULIDs. */
+    public static function acceptsLegacy(?string $controller): bool
+    {
+        if (! $controller) {
+            return false;
+        }
+        $controller = ltrim($controller, '\\');
+        foreach (self::$legacyNamespaces as $namespace) {
+            // A namespace (every controller under it), or one controller class.
+            if (str_starts_with($controller, $namespace) || $controller.'\\' === $namespace) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

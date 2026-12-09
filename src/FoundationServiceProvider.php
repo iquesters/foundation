@@ -7,13 +7,21 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Foundation\Http\Controllers\BusinessEntityController;
+use Iquesters\Foundation\Http\Controllers\EntityController;
+use Iquesters\Foundation\Http\Controllers\NavigationController;
+use Iquesters\Foundation\Http\Controllers\NavigationItemController;
+use Iquesters\Foundation\Http\Middleware\ConvertLegacyUids;
 use Iquesters\Foundation\Http\Middleware\EnsureActiveAccount;
 use Iquesters\Foundation\Http\Middleware\EnsureAdmin;
+use Iquesters\Foundation\Http\Middleware\EnsureHostAccess;
+use Iquesters\Foundation\Http\Middleware\PublicPages;
 use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
 use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationTypes;
 use Iquesters\Foundation\Support\LocalTime;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
 
 /**
@@ -77,12 +85,31 @@ class FoundationServiceProvider extends BaseServiceProvider
         // auth services. Guest callbacks and internal service calls have no user.
         $kernel->appendMiddlewareToGroup('web', EnsureActiveAccount::class);
         $kernel->appendMiddlewareToGroup('api', EnsureActiveAccount::class);
+        // A hosts-only site (FoundationConf host_admins_only, off by default): web pages only.
+        $kernel->appendMiddlewareToGroup('web', EnsureHostAccess::class);
         $kernel->addToMiddlewarePriorityAfter(
             AuthenticatesRequests::class,
             EnsureActiveAccount::class
         );
         if (method_exists($kernel, 'addToMiddlewarePriorityBefore')) {
             $kernel->addToMiddlewarePriorityBefore(SubstituteBindings::class, EnsureAdmin::class);
+            // A module's attendee pages switched off (public.pages:{module}) go to the public site
+            // before the sign-in check, so an old link opened while signed out lands there too.
+            $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, PublicPages::class);
+        }
+
+        // Old links with ULIDs (from before the move to UUIDv7, see Support\Uid) go to the new
+        // address, on the routes of modules that have moved over; before the public-site and
+        // sign-in redirects, so those already carry the new address.
+        $kernel->appendMiddlewareToGroup('web', ConvertLegacyUids::class);
+        $kernel->appendMiddlewareToGroup('api', ConvertLegacyUids::class);
+        if (method_exists($kernel, 'addToMiddlewarePriorityBefore')) {
+            $kernel->addToMiddlewarePriorityBefore(PublicPages::class, ConvertLegacyUids::class);
+        }
+        // Foundation's own records (entities, business entities, navigation). Not the business
+        // entity data API: its records live in other modules' tables, which convert their own.
+        foreach ([EntityController::class, BusinessEntityController::class, NavigationController::class, NavigationItemController::class] as $controller) {
+            Uid::acceptLegacyFor($controller);
         }
     }
 }

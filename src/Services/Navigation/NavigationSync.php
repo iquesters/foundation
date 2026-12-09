@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\NavigationItem;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Copies the navigation modules declare into navigation_items.
@@ -100,7 +101,7 @@ class NavigationSync
 
         if (! NavigationItem::where('key', $dashboardKey)->exists()) {
             NavigationItem::create([
-                'uid' => (string) Str::ulid(),
+                'uid' => Uid::make(),
                 'ref_module' => $module->id,
                 'key' => $dashboardKey,
                 'label' => 'Dashboard',
@@ -137,7 +138,7 @@ class NavigationSync
             }
 
             NavigationItem::create([
-                'uid' => (string) Str::ulid(),
+                'uid' => Uid::make(),
                 'ref_module' => $module->id,
                 'ref_parent' => $parent->id,
                 'key' => $selfKey,
@@ -182,7 +183,7 @@ class NavigationSync
 
             if (! $item) {
                 $item = NavigationItem::create($attributes + [
-                    'uid' => (string) Str::ulid(),
+                    'uid' => Uid::make(),
                     'key' => $key,
                     'source' => NavigationItem::SOURCE_MODULE,
                 ]);
