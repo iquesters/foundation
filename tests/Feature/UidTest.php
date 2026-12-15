@@ -153,9 +153,18 @@ class UidTest extends TestCase
         UidUpgrade::jsonKeys('uid_demo', 'data', ['registration']);
         $this->assertEquals($before, DB::table('uid_demo')->orderBy('id')->get()->toArray());
 
-        // down(): the old ULIDs back; the row made since keeps its UUID.
+        // down(): the references and the JSON back first (while legacy_uid is there), then the
+        // old ULIDs; the row made since keeps its UUID, and the file path is untouched.
+        DB::table('uid_demo')->where('uid', $fresh)->update(['ref' => $fresh, 'data' => '{"registration":"'.$fresh.'"}']);
+        UidUpgrade::restoreReferences('uid_demo', 'ref', ['uid_demo']);
+        UidUpgrade::restoreJsonKeys('uid_demo', 'data', ['registration'], ['uid_demo']);
         UidUpgrade::restore(['uid_demo']);
         $this->assertSame([self::OLD, $other, $fresh], DB::table('uid_demo')->orderBy('id')->pluck('uid')->all());
+        $old = DB::table('uid_demo')->where('uid', self::OLD)->first();
+        $this->assertSame($other, $old->ref);
+        $this->assertSame('{"registration":"'.$other.'","path":"proofs/'.$other.'/a.png"}', $old->data);
+        $made = DB::table('uid_demo')->where('uid', $fresh)->first();
+        $this->assertSame([$fresh, '{"registration":"'.$fresh.'"}'], [$made->ref, $made->data]);
     }
 
     public function test_a_table_not_moved_yet_still_gets_ulids(): void

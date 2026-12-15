@@ -46,6 +46,7 @@ class EntityRepository
 
     public function find(string $table, string $reference): ?object
     {
+        $reference = $this->current($table, $reference);
         $record = $this->visible($table)
             ->where($this->schema->referenceColumn($table, $reference), $reference)
             ->first();
@@ -61,6 +62,7 @@ class EntityRepository
 
     public function idFor(string $table, string $reference): ?int
     {
+        $reference = $this->current($table, $reference);
         $id = $this->visible($table)->where($this->schema->referenceColumn($table, $reference), $reference)->value('id');
 
         return $id ? (int) $id : null;
@@ -177,8 +179,20 @@ class EntityRepository
         return $query;
     }
 
+    /**
+     * An old ULID (an older app or a saved link) for a table its module has moved to UUIDv7
+     * (it has `legacy_uid`, see Database\UidUpgrade): the uid it became. Otherwise as given.
+     */
+    private function current(string $table, string $reference): string
+    {
+        return Uid::isLegacy($reference) && $this->schema->hasColumn($table, 'legacy_uid')
+            ? Uid::fromLegacy($reference)
+            : $reference;
+    }
+
     private function lockedExisting(string $table, string $reference): object
     {
+        $reference = $this->current($table, $reference);
         $existing = $this->visible($table)
             ->where($this->schema->referenceColumn($table, $reference), $reference)
             ->first();

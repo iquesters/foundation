@@ -17,6 +17,9 @@ use Iquesters\Foundation\Support\Uid;
  *  - jsonKeys(): uids saved as values in JSON (`"registration":"01…"`), changed in the text
  *    only, so the rest of the JSON stays exactly as it was.
  *  - restore(): down(): the old ULIDs back from `legacy_uid` (rows made since keep theirs).
+ *  - restoreReferences() / restoreJsonKeys(): down(): what references() / jsonKeys() changed,
+ *    back to the old ULIDs, using the converted tables' `legacy_uid`. Call them BEFORE
+ *    restore(), while those tables still hold both values.
  *
  * Only values that are ULIDs are changed: a slug, a path or anything else is left as it is.
  * Rows are linked by their numeric `id`, so no foreign key changes.
@@ -87,6 +90,88 @@ final class UidUpgrade
             }
         };
         $key ? $query->chunkById(self::CHUNK, fn ($rows) => $rows->each($update), $key) : $query->get()->each($update);
+    }
+
+    /**
+     * down(), before restore(): a column that references() converted gets the old ULIDs back,
+     * from the tables it points to ($sources: their uid → legacy_uid). A uid made since the
+     * upgrade (no legacy_uid) stays as it is.
+     *
+     * @param array<int, string> $sources
+     * @param array<string, mixed> $where
+     */
+    public static function restoreReferences(string $table, string $column, array $sources, array $where = []): void
+    {
+        if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $column)) {
+            return;
+        }
+        foreach (array_chunk(self::legacyMap($sources), self::CHUNK, true) as $map) {
+            foreach ($map as $uid => $legacy) {
+                $query = DB::table($table)->where($column, $uid);
+                foreach ($where as $name => $value) {
+                    is_array($value) ? $query->whereIn($name, $value) : $query->where($name, $value);
+                }
+                $query->update([$column => $legacy]);
+            }
+        }
+    }
+
+    /**
+     * down(), before restore(): the uids jsonKeys() changed under these keys, back to the old
+     * ULIDs (from $sources' uid → legacy_uid), in the text only.
+     *
+     * @param array<int, string> $keys
+     * @param array<int, string> $sources
+     * @param array<string, mixed> $where
+     */
+    public static function restoreJsonKeys(string $table, string $column, array $keys, array $sources, array $where = []): void
+    {
+        if ($keys === [] || ! Schema::hasTable($table) || ! Schema::hasColumn($table, $column)) {
+            return;
+        }
+        $map = self::legacyMap($sources);
+        if ($map === []) {
+            return;
+        }
+        $pattern = '/("(?:'.implode('|', array_map(fn ($k) => preg_quote($k, '/'), $keys)).')"\s*:\s*")([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(")/i';
+        $key = Schema::hasColumn($table, 'id') ? 'id' : null;
+
+        $query = DB::table($table)->where($where)->whereNotNull($column)->where(function ($q) use ($column, $keys) {
+            foreach ($keys as $k) {
+                $q->orWhere($column, 'like', '%"'.$k.'"%');
+            }
+        });
+        $update = function ($row) use ($table, $column, $pattern, $key, $map) {
+            $text = (string) $row->{$column};
+            $new = preg_replace_callback($pattern, fn ($m) => $m[1].($map[strtolower($m[2])] ?? $m[2]).$m[3], $text);
+            if ($new !== null && $new !== $text) {
+                $match = $key ? [$key => $row->{$key}] : [$column => $text];
+                DB::table($table)->where($match)->update([$column => $new]);
+            }
+        };
+        $key ? $query->chunkById(self::CHUNK, fn ($rows) => $rows->each($update), $key) : $query->get()->each($update);
+    }
+
+    /**
+     * uid → its old ULID, for every converted row of these tables.
+     *
+     * @param array<int, string> $tables
+     * @return array<string, string>
+     */
+    private static function legacyMap(array $tables): array
+    {
+        $map = [];
+        foreach ($tables as $table) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, 'legacy_uid')) {
+                foreach (DB::table($table)->whereNotNull('legacy_uid')->pluck('legacy_uid', 'uid') as $uid => $legacy) {
+                    if ((string) $uid !== (string) $legacy) {
+                        $map[strtolower((string) $uid)] = (string) $legacy;
+                    }
+                }
+            }
+        }
+
+        return $map;
     }
 
     /** down(): the old ULIDs back from `legacy_uid`. Rows made since keep their UUIDs. */

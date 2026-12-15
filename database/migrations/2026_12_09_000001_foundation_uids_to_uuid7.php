@@ -24,6 +24,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The business entities' parts first, while entities still hold both values.
+        UidUpgrade::restoreJsonKeys('business_entities', 'definition', ['entity_uid'], ['entities']);
         UidUpgrade::restore(self::TABLES);
     }
 };

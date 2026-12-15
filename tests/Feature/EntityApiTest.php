@@ -158,6 +158,29 @@ class EntityApiTest extends TestCase
         $this->assertTrue(app('router')->has('api.foundation.v1.entity.list'));
     }
 
+    public function test_an_old_ulid_finds_a_record_whose_table_moved_to_uuidv7(): void
+    {
+        $entityId = DB::table('entities')->insertGetId([
+            'uid' => (string) Str::ulid(), 'entity_name' => 'Moved Item', 'slug' => 'moved-items',
+            'fields' => json_encode(['name' => ['name' => 'name', 'type' => 'string', 'nullable' => false]]),
+            'meta_fields' => json_encode([]), 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('entity_metas')->insert([
+            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'moved_items',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        // An app saved this record's id before its module moved the table to UUIDv7.
+        $old = (string) Str::ulid();
+        DB::table('moved_items')->insert(['uid' => \Iquesters\Foundation\Support\Uid::fromLegacy($old), 'legacy_uid' => $old, 'name' => 'Saved by an older app', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAsAdmin();
+        $this->getJson("/api/foundation/v1/entity/show/moved_items/{$old}")->assertOk()
+            ->assertJsonFragment(['name' => 'Saved by an older app']);
+        // A table not moved yet still matches its ULIDs as they are.
+        $kept = DB::table('demo_items')->value('uid');
+        $this->getJson("/api/foundation/v1/entity/show/demo_items/{$kept}")->assertOk();
+    }
+
     public function test_unregistered_table_is_not_modified(): void
     {
         $this->actingAsAdmin();
