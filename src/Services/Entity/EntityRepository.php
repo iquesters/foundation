@@ -181,13 +181,19 @@ class EntityRepository
 
     /**
      * An old ULID (an older app or a saved link) for a table its module has moved to UUIDv7
-     * (it has `legacy_uid`, see Database\UidUpgrade): the uid it became. Otherwise as given.
+     * (it has `legacy_uid`, see Database\UidUpgrade): the uid it became. Otherwise as given;
+     * also after a rollback, which puts the ULIDs back in `uid` and keeps `legacy_uid`.
      */
     private function current(string $table, string $reference): string
     {
-        return Uid::isLegacy($reference) && $this->schema->hasColumn($table, 'legacy_uid')
-            ? Uid::fromLegacy($reference)
-            : $reference;
+        if (! Uid::isLegacy($reference) || ! $this->schema->hasColumn($table, 'legacy_uid')) {
+            return $reference;
+        }
+        if (DB::table($table)->where('uid', $reference)->exists()) {
+            return $reference;
+        }
+
+        return Uid::fromLegacy($reference);
     }
 
     private function lockedExisting(string $table, string $reference): object
