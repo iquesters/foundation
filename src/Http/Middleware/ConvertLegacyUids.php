@@ -17,12 +17,14 @@ use Iquesters\Foundation\Support\Uid;
  * anything else (API calls from an older app, forms sent from a page opened before the
  * update) carries on with the values converted in place.
  *
- * Left as they are: `token` parameters (not record ids), the search box (`q`, `search`) and
- * `entity_uid` / `data_uid` (a record of any entity's table, which may still use ULIDs).
+ * Left as they are: `token` parameters (not record ids), the search box (`q`, `search`),
+ * `entity_uid` / `data_uid` (a record of any entity's table, which may still use ULIDs) and
+ * `table_schema_uid` / `form_schema_uid` (user-interface's schemas: that module moves them over
+ * on its own, and until it has, they are still ULIDs; see Uid::makeFor()).
  */
 class ConvertLegacyUids
 {
-    private const SKIP = ['token', 'q', 'search', 'entity_uid', 'data_uid'];
+    private const SKIP = ['token', 'q', 'search', 'entity_uid', 'data_uid', 'table_schema_uid', 'form_schema_uid'];
 
     public function handle(Request $request, Closure $next)
     {

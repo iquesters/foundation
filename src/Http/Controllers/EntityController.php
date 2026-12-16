@@ -13,8 +13,8 @@ use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Services\Schema\EntitySchemaService;
 use Iquesters\Foundation\Support\EntityPermission;
 use Iquesters\Foundation\Support\EntityTableName;
-use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class EntityController extends Controller
 {

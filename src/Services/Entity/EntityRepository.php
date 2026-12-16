@@ -7,9 +7,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Query\DynamicEntityListQuery;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
-use Iquesters\Foundation\Support\Uid;
 
 /**
  * Data access for the generic entity API: list/find/create/update/soft-delete

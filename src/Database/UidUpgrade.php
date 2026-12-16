@@ -50,7 +50,7 @@ final class UidUpgrade
      * $where narrows the rows, e.g. a meta table's ['meta_key' => ['form_schema_uid', …]]
      * (a list is "one of").
      *
-     * @param array<string, mixed> $where
+     * @param  array<string, mixed>  $where
      */
     public static function references(string $table, string $column, array $where = []): void
     {
@@ -65,8 +65,8 @@ final class UidUpgrade
      * Uids saved under these keys in a JSON (or JSON-like text) column, anywhere in it:
      * `"key":"01…"` → `"key":"019…-…"`. $where narrows the rows (e.g. ['module' => '…']).
      *
-     * @param array<int, string> $keys
-     * @param array<string, mixed> $where
+     * @param  array<int, string>  $keys
+     * @param  array<string, mixed>  $where
      */
     public static function jsonKeys(string $table, string $column, array $keys, array $where = []): void
     {
@@ -97,8 +97,8 @@ final class UidUpgrade
      * from the tables it points to ($sources: their uid → legacy_uid). A uid made since the
      * upgrade (no legacy_uid) stays as it is.
      *
-     * @param array<int, string> $sources
-     * @param array<string, mixed> $where
+     * @param  array<int, string>  $sources
+     * @param  array<string, mixed>  $where
      */
     public static function restoreReferences(string $table, string $column, array $sources, array $where = []): void
     {
@@ -120,9 +120,9 @@ final class UidUpgrade
      * down(), before restore(): the uids jsonKeys() changed under these keys, back to the old
      * ULIDs (from $sources' uid → legacy_uid), in the text only.
      *
-     * @param array<int, string> $keys
-     * @param array<int, string> $sources
-     * @param array<string, mixed> $where
+     * @param  array<int, string>  $keys
+     * @param  array<int, string>  $sources
+     * @param  array<string, mixed>  $where
      */
     public static function restoreJsonKeys(string $table, string $column, array $keys, array $sources, array $where = []): void
     {
@@ -155,7 +155,7 @@ final class UidUpgrade
     /**
      * uid → its old ULID, for every converted row of these tables.
      *
-     * @param array<int, string> $tables
+     * @param  array<int, string>  $tables
      * @return array<string, string>
      */
     private static function legacyMap(array $tables): array

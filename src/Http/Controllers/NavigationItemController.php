@@ -168,7 +168,14 @@ class NavigationItemController extends Controller
 
         if ($data['target'] === 'table' && Schema::hasTable('table_schemas')
             && ! DB::table('table_schemas')->where('uid', $data['table_schema_uid'])->exists()) {
-            throw ValidationException::withMessages(['table_schema_uid' => 'Choose an existing table.']);
+            // A page opened before user-interface's schemas moved to UUIDv7 sends the old id.
+            $moved = Schema::hasColumn('table_schemas', 'legacy_uid')
+                ? DB::table('table_schemas')->where('legacy_uid', $data['table_schema_uid'])->value('uid')
+                : null;
+            if (! $moved) {
+                throw ValidationException::withMessages(['table_schema_uid' => 'Choose an existing table.']);
+            }
+            $data['table_schema_uid'] = $moved;
         }
 
         $parentId = null;

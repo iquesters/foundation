@@ -12,8 +12,8 @@ use Iquesters\Foundation\Models\BusinessEntity;
 use Iquesters\Foundation\Services\BusinessEntitySchemaGenerator;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityDefinition;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityDefinitionValidator;
-use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
  * Saving business entity definitions, shared by the admin builder and

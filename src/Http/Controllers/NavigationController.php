@@ -7,8 +7,8 @@ use Illuminate\Routing\Controller;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\Navigation;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
-use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class NavigationController extends Controller
 {

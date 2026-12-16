@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Tests\TestCase;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -171,7 +172,7 @@ class EntityApiTest extends TestCase
         ]);
         // An app saved this record's id before its module moved the table to UUIDv7.
         $old = (string) Str::ulid();
-        DB::table('moved_items')->insert(['uid' => \Iquesters\Foundation\Support\Uid::fromLegacy($old), 'legacy_uid' => $old, 'name' => 'Saved by an older app', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('moved_items')->insert(['uid' => Uid::fromLegacy($old), 'legacy_uid' => $old, 'name' => 'Saved by an older app', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->actingAsAdmin();
         $this->getJson("/api/foundation/v1/entity/show/moved_items/{$old}")->assertOk()

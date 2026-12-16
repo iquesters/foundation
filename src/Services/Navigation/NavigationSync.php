@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\NavigationItem;
-use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
  * Copies the navigation modules declare into navigation_items.

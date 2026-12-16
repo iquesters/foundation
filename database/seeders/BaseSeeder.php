@@ -9,10 +9,10 @@ use Illuminate\Support\Str;
 use Iquesters\Foundation\Jobs\BaseJob;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Iquesters\Foundation\Support\Uid;
 
 /**
  * BaseModuleWithEntitiesSeeder

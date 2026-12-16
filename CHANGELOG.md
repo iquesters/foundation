@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review of #48, 16 Dec)
+- **A menu item that opens a table can be saved before user-interface's schemas move to UUIDv7.** `ConvertLegacyUids` turned every sent `…uid` field into a UUID, also `table_schema_uid`, whose table still had ULIDs, so *Choose an existing table.* always came back. `table_schema_uid` and `form_schema_uid` are now left as sent (user-interface moves them itself); the navigation item form also accepts a table's old id once the schemas have moved.
+- Code style (Pint) in 8 files, so the lint check passes.
+
 ### Fixed (review of #46, issue #47)
 - **Rolling the uid move back puts the links back too.** New `UidUpgrade::restoreReferences()` and `restoreJsonKeys()` undo `references()` and `jsonKeys()` from the converted tables' `legacy_uid` (call them before `restore()`). Foundation's migration `down()` now restores the `entity_uid`s in business entity definitions; user-interface uses them for its schema links.
 - **An old ULID still finds a record in the generic entity data API** (`entity/show|update|delete/{table}/{uid}`, and business entity records through it) once its module has moved that table to UUIDv7: a table with `legacy_uid` is looked up by the uid the ULID became.

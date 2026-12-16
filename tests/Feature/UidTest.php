@@ -116,6 +116,12 @@ class UidTest extends TestCase
             ->assertJsonPath('input.organisation_uid', self::NEW)
             ->assertJsonPath('input.user_uids.0', self::NEW)
             ->assertJsonPath('input.note', self::OLD);
+
+        // User-interface's schema ids: that module moves them over on its own (still ULIDs until then).
+        $this->post('/_uid/things/'.self::OLD, ['table_schema_uid' => self::OLD, 'form_schema_uid' => self::OLD])
+            ->assertOk()
+            ->assertJsonPath('input.table_schema_uid', self::OLD)
+            ->assertJsonPath('input.form_schema_uid', self::OLD);
     }
 
     public function test_modules_that_keep_ulids_and_tokens_are_left_alone(): void
