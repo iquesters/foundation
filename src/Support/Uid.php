@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Support;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\Uid\Ulid;
@@ -31,7 +32,7 @@ final class Uid
     /** The length of an old ULID (`legacy_uid`). */
     public const LEGACY_LENGTH = 26;
 
-    /** @var array<int, string> Namespaces whose routes take old ULIDs (see acceptLegacyFor()). */
+    /** @var array<string, string|null> Namespaces whose routes take old ULIDs => the migration that moved them (see acceptLegacyFor()). */
     private static array $legacyNamespaces = [];
 
     /** A new uid: a UUIDv7, lower case. */
@@ -116,31 +117,44 @@ final class Uid
      * in the addresses of its routes (controllers under this namespace, or this one controller
      * class) are converted by
      * ConvertLegacyUids. Called from the module's service provider, e.g.
-     * `Uid::acceptLegacyFor('Iquesters\\Event\\')`. A module that hasn't moved over keeps its
-     * ULIDs and is left alone.
+     * `Uid::acceptLegacyFor('Iquesters\\Event\\', '2026_12_09_000002_event_uids_to_uuid7')`. A module that
+     * hasn't moved over keeps its ULIDs and is left alone.
+     *
+     * $migration: the module's upgrade migration. Old ULIDs are converted only while it has run:
+     * not before (the code is out, `migrate` not run yet) and not after it was rolled back (its
+     * down() put the ULIDs back), when a converted address would find nothing.
      */
-    public static function acceptLegacyFor(string $namespace): void
+    public static function acceptLegacyFor(string $namespace, ?string $migration = null): void
     {
-        $namespace = trim($namespace, '\\').'\\';
-        if (! in_array($namespace, self::$legacyNamespaces, true)) {
-            self::$legacyNamespaces[] = $namespace;
-        }
+        self::$legacyNamespaces[trim($namespace, '\\').'\\'] = $migration;
     }
 
-    /** Whether a route's controller belongs to a module that converts old ULIDs. */
+    /** Whether a route's controller belongs to a module that converts old ULIDs (now). */
     public static function acceptsLegacy(?string $controller): bool
     {
         if (! $controller) {
             return false;
         }
         $controller = ltrim($controller, '\\');
-        foreach (self::$legacyNamespaces as $namespace) {
+        foreach (self::$legacyNamespaces as $namespace => $migration) {
             // A namespace (every controller under it), or one controller class.
             if (str_starts_with($controller, $namespace) || $controller.'\\' === $namespace) {
-                return true;
+                return $migration === null || self::hasRun($migration);
             }
         }
 
         return false;
+    }
+
+    /** Whether this migration has run (it is in the migrations table). */
+    private static function hasRun(string $migration): bool
+    {
+        $config = config('database.migrations');
+        $table = is_array($config) ? ($config['table'] ?? 'migrations') : ($config ?: 'migrations');
+        try {
+            return DB::table($table)->where('migration', $migration)->exists();
+        } catch (\Throwable) {
+            return false; // no database or no migrations table: nothing was moved
+        }
     }
 }

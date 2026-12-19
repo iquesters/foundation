@@ -10,7 +10,8 @@ use Iquesters\Foundation\Support\Uid;
 /**
  * Old links keep working after the move from ULIDs to UUIDv7 (see Support\Uid).
  *
- * On the routes of a module that has moved over (Uid::acceptLegacyFor()), an old ULID in the
+ * On the routes of a module that has moved over (Uid::acceptLegacyFor(), while its upgrade
+ * migration has run: not before it, not after a rollback), an old ULID in the
  * address (a route parameter or a query value) or in a sent field named `…uid` / `…uids`
  * becomes the uid it was converted to. A page opened by an old link (GET, not an API call)
  * is sent to its new address (301), so the browser, bookmarks and search engines learn it;
@@ -29,27 +30,40 @@ class ConvertLegacyUids
     public function handle(Request $request, Closure $next)
     {
         $route = $request->route();
-        if (! $route instanceof Route || ! Uid::acceptsLegacy($route->getControllerClass())) {
+        if (! $route instanceof Route) {
+            return $next($request);
+        }
+
+        // What would change; nothing is changed yet.
+        $parameters = [];
+        foreach ($route->parameters() as $name => $value) {
+            if (! in_array($name, self::SKIP, true) && Uid::isLegacy($value)) {
+                $parameters[$name] = $value;
+            }
+        }
+        $query = $request->query->all();
+        $newQuery = $this->convertValues($query, true);
+        $sent = $request->isMethod('GET') || $request->isMethod('HEAD')
+            ? []
+            : ($request->isJson() ? $request->json()->all() : $request->request->all());
+        $converted = $this->convertValues($sent, false);
+
+        // No old ULID, or a module that doesn't convert them (now): as it is. Checked last, as
+        // it may ask the database whether the module's upgrade migration has run.
+        if (($parameters === [] && $newQuery === $query && $converted === $sent)
+            || ! Uid::acceptsLegacy($route->getControllerClass())) {
             return $next($request);
         }
 
         $path = $request->getPathInfo();
-        $changed = false;
-        foreach ($route->parameters() as $name => $value) {
-            if (in_array($name, self::SKIP, true) || ! Uid::isLegacy($value)) {
-                continue;
-            }
+        foreach ($parameters as $name => $value) {
             $uid = Uid::fromLegacy($value);
             $route->setParameter($name, $uid);
             $path = preg_replace('#(?<=/)'.preg_quote($value, '#').'(?=/|\.|$)#', $uid, $path, 1);
-            $changed = true;
         }
-
-        $query = $request->query->all();
-        $newQuery = $this->convertValues($query, true);
+        $changed = $parameters !== [] || $newQuery !== $query;
         if ($newQuery !== $query) {
             $request->query->replace($newQuery);
-            $changed = true;
         }
 
         if ($changed && $request->isMethod('GET') && ! $this->isApi($request)) {
@@ -61,15 +75,8 @@ class ConvertLegacyUids
             return redirect()->to($url, 301);
         }
 
-        if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
-            $input = $request->request->all();
-            if ($request->isJson()) {
-                $input = $request->json()->all();
-            }
-            $converted = $this->convertValues($input, false);
-            if ($converted !== $input) {
-                $request->merge($converted);
-            }
+        if ($converted !== $sent) {
+            $request->merge($converted);
         }
 
         return $next($request);

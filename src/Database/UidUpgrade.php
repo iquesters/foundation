@@ -163,9 +163,11 @@ final class UidUpgrade
         $map = [];
         foreach ($tables as $table) {
             if (Schema::hasTable($table) && Schema::hasColumn($table, 'legacy_uid')) {
-                foreach (DB::table($table)->whereNotNull('legacy_uid')->pluck('legacy_uid', 'uid') as $uid => $legacy) {
-                    if ((string) $uid !== (string) $legacy) {
-                        $map[strtolower((string) $uid)] = (string) $legacy;
+                // The uid each old ULID became, by the fixed rule: the same whether that table
+                // still holds it or was rolled back first (its uid a ULID again).
+                foreach (DB::table($table)->whereNotNull('legacy_uid')->pluck('legacy_uid') as $legacy) {
+                    if (Uid::isLegacy($legacy)) {
+                        $map[Uid::fromLegacy((string) $legacy)] = (string) $legacy;
                     }
                 }
             }

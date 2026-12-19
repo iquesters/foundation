@@ -124,6 +124,23 @@ class UidTest extends TestCase
             ->assertJsonPath('input.form_schema_uid', self::OLD);
     }
 
+    public function test_old_links_are_converted_only_while_the_upgrade_migration_has_run(): void
+    {
+        $migration = '2026_12_09_000009_things_uids_to_uuid7';
+        Uid::acceptLegacyFor(MovedController::class, $migration);
+
+        // The code is out, `migrate` not run yet: the old ULID is still the record's uid.
+        $this->get('/_uid/things/'.self::OLD)->assertOk()->assertJsonPath('uid', self::OLD);
+
+        DB::table('migrations')->insert(['migration' => $migration, 'batch' => 99]);
+        $this->get('/_uid/things/'.self::OLD)->assertStatus(301)->assertRedirect('/_uid/things/'.self::NEW);
+
+        // Rolled back: its down() put the ULIDs back, so a converted address would find nothing.
+        DB::table('migrations')->where('migration', $migration)->delete();
+        $this->get('/_uid/things/'.self::OLD)->assertOk()->assertJsonPath('uid', self::OLD);
+        $this->getJson('/api/_uid/things/'.self::OLD)->assertOk()->assertJsonPath('uid', self::OLD);
+    }
+
     public function test_modules_that_keep_ulids_and_tokens_are_left_alone(): void
     {
         $this->get('/_uid/kept/'.self::OLD)->assertOk()->assertJsonPath('uid', self::OLD);
@@ -171,6 +188,21 @@ class UidTest extends TestCase
         $this->assertSame('{"registration":"'.$other.'","path":"proofs/'.$other.'/a.png"}', $old->data);
         $made = DB::table('uid_demo')->where('uid', $fresh)->first();
         $this->assertSame([$fresh, '{"registration":"'.$fresh.'"}'], [$made->ref, $made->data]);
+    }
+
+    public function test_a_reference_comes_back_even_when_its_table_was_rolled_back_first(): void
+    {
+        $other = '01M987GWGA1YDEETG2951PER5M';
+        DB::table('uid_demo')->insert([['uid' => self::OLD, 'ref' => $other], ['uid' => $other, 'ref' => null]]);
+        UidUpgrade::tables(['uid_demo']);
+        UidUpgrade::references('uid_demo', 'ref');
+
+        // The table it points to was rolled back first (another module's down() ran before):
+        // its uids are ULIDs again, legacy_uid still there.
+        UidUpgrade::restore(['uid_demo']);
+        UidUpgrade::restoreReferences('uid_demo', 'ref', ['uid_demo']);
+
+        $this->assertSame($other, DB::table('uid_demo')->where('uid', self::OLD)->value('ref'));
     }
 
     public function test_a_table_not_moved_yet_still_gets_ulids(): void

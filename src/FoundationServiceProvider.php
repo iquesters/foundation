@@ -106,10 +106,11 @@ class FoundationServiceProvider extends BaseServiceProvider
         if (method_exists($kernel, 'addToMiddlewarePriorityBefore')) {
             $kernel->addToMiddlewarePriorityBefore(PublicPages::class, ConvertLegacyUids::class);
         }
-        // Foundation's own records (entities, business entities, navigation). Not the business
-        // entity data API: its records live in other modules' tables, which convert their own.
+        // Foundation's own records (entities, business entities, navigation), once its upgrade
+        // migration has run. Not the business entity data API: its records live in other
+        // modules' tables, which convert their own.
         foreach ([EntityController::class, BusinessEntityController::class, NavigationController::class, NavigationItemController::class] as $controller) {
-            Uid::acceptLegacyFor($controller);
+            Uid::acceptLegacyFor($controller, '2026_12_09_000001_foundation_uids_to_uuid7');
         }
     }
 }

@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review of #48, 19 Dec)
+- **Old links after a rollback.** `Uid::acceptLegacyFor($namespace, $migration)`: a module names its uid upgrade migration, and `ConvertLegacyUids` converts old ULIDs only while that migration has run: not before `migrate`, and not after `migrate:rollback` (the record's uid is its ULID again, and the 301 to the UUID found nothing, cached by the browser). Without a name it works as before. The migrations table is read only for a request that carries an old ULID. Foundation's own controllers name `2026_12_09_000001_foundation_uids_to_uuid7`.
+- **Modules can be rolled back in any order.** `UidUpgrade::restoreReferences()` / `restoreJsonKeys()` find each old ULID from `legacy_uid` by the fixed rule, so a reference comes back even when the table it points to was rolled back first.
+
 ### Fixed (review of #48, 16 Dec)
 - **A menu item that opens a table can be saved before user-interface's schemas move to UUIDv7.** `ConvertLegacyUids` turned every sent `…uid` field into a UUID, also `table_schema_uid`, whose table still had ULIDs, so *Choose an existing table.* always came back. `table_schema_uid` and `form_schema_uid` are now left as sent (user-interface moves them itself); the navigation item form also accepts a table's old id once the schemas have moved.
 - Code style (Pint) in 8 files, so the lint check passes.

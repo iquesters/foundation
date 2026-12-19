@@ -9,6 +9,9 @@
   migration has run too.
 - Try the migrations on a copy of the live database first. Rolling back (`migrate:rollback`)
   puts the old ULIDs back, links included; a backup is still the safer way back.
+- A module of your own that moves its uids: `Uid::acceptLegacyFor('Vendor\\Module\\Http\\Controllers',
+  '<its uid migration>')` in its service provider. Old links to its pages are then converted
+  only while that migration has run (not before `migrate`, not after a rollback).
 
 ## 1.x → 2.0
 
