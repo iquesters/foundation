@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review of #48, 20 Dec)
+- **A hosts-only site's refusal message is generic**: "This site is for admins only." (was app-specific wording about hosting, pages and events).
+
 ### Fixed (review of #48, 19 Dec)
 - **Old links after a rollback.** `Uid::acceptLegacyFor($namespace, $migration)`: a module names its uid upgrade migration, and `ConvertLegacyUids` converts old ULIDs only while that migration has run: not before `migrate`, and not after `migrate:rollback` (the record's uid is its ULID again, and the 301 to the UUID found nothing, cached by the browser). Without a name it works as before. The migrations table is read only for a request that carries an old ULID. Foundation's own controllers name `2026_12_09_000001_foundation_uids_to_uuid7`.
 - **Modules can be rolled back in any order.** `UidUpgrade::restoreReferences()` / `restoreJsonKeys()` find each old ULID from `legacy_uid` by the fixed rule, so a reference comes back even when the table it points to was rolled back first.

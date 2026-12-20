@@ -32,7 +32,7 @@ class EnsureHostAccess
             return $next($request);
         }
 
-        $message = 'This site is for hosts. Start hosting to create your page and events.';
+        $message = 'This site is for admins only.';
         if ($request->expectsJson()) {
             return response()->json(['success' => false, 'message' => $message], 403);
         }
