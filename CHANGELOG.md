@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review, 21 Dec)
+- **Upgrading from a version without `navigation_items`**: its migration copies the modules' menus while the uid column is still 26 wide, and failed on 36-character uids. `NavigationSync` uses `Uid::makeFor('navigation_items')`; `makeFor()` remembers only a column that is wide enough, so the same `migrate` run writes UUIDs once the column is widened.
+
 ### Fixed (review of #48, 20 Dec)
 - **A hosts-only site's refusal message is generic**: "This site is for admins only." (was app-specific wording about hosting, pages and events).
 

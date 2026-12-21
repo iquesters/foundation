@@ -32,6 +32,9 @@ use Iquesters\Foundation\System\Traits\Loggable;
  *   inactive), not deleted; admin items are never touched;
  * - the first import keeps the order saved in the old navigation screen.
  *
+ * Item uids use Uid::makeFor(): the migration that creates the table copies the menus
+ * while its uid column is still 26 wide (a later migration widens it).
+ *
  * Every module also gets fixed (system) items, see ensureSystemItems():
  * a Dashboard at the top of its sidebar, and under each item with tabs an
  * "own page" tab. Admins can move them, not edit or hide them.
@@ -101,7 +104,7 @@ class NavigationSync
 
         if (! NavigationItem::where('key', $dashboardKey)->exists()) {
             NavigationItem::create([
-                'uid' => Uid::make(),
+                'uid' => Uid::makeFor('navigation_items'),
                 'ref_module' => $module->id,
                 'key' => $dashboardKey,
                 'label' => 'Dashboard',
@@ -138,7 +141,7 @@ class NavigationSync
             }
 
             NavigationItem::create([
-                'uid' => Uid::make(),
+                'uid' => Uid::makeFor('navigation_items'),
                 'ref_module' => $module->id,
                 'ref_parent' => $parent->id,
                 'key' => $selfKey,
@@ -183,7 +186,7 @@ class NavigationSync
 
             if (! $item) {
                 $item = NavigationItem::create($attributes + [
-                    'uid' => Uid::make(),
+                    'uid' => Uid::makeFor('navigation_items'),
                     'key' => $key,
                     'source' => NavigationItem::SOURCE_MODULE,
                 ]);

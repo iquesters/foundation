@@ -35,6 +35,9 @@ final class Uid
     /** @var array<string, string|null> Namespaces whose routes take old ULIDs => the migration that moved them (see acceptLegacyFor()). */
     private static array $legacyNamespaces = [];
 
+    /** @var array<string, true> "table.column" known to hold a UUID (see makeFor()). */
+    private static array $wide = [];
+
     /** A new uid: a UUIDv7, lower case. */
     public static function make(): string
     {
@@ -48,21 +51,25 @@ final class Uid
      */
     public static function makeFor(string $table, string $column = 'uid'): string
     {
-        static $widths = [];
         $key = $table.'.'.$column;
-        if (! array_key_exists($key, $widths)) {
-            $widths[$key] = null;
-            try {
-                $info = collect(Schema::getColumns($table))->firstWhere('name', $column);
-                if ($info && preg_match('/\((\d+)\)/', (string) ($info['type'] ?? ''), $m)) {
-                    $widths[$key] = (int) $m[1];
-                }
-            } catch (\Throwable) {
-                // No such table or no database: a UUID.
-            }
+        if (isset(self::$wide[$key])) {
+            return self::make();
+        }
+        try {
+            $info = collect(Schema::getColumns($table))->firstWhere('name', $column);
+        } catch (\Throwable) {
+            $info = null; // No database: a UUID.
+        }
+        // Only "wide enough" is remembered: a narrow column is widened by its module's migration,
+        // maybe later in this same process (`migrate`, a queue worker).
+        if ($info && preg_match('/\((\d+)\)/', (string) ($info['type'] ?? ''), $m) && (int) $m[1] < self::LENGTH) {
+            return (string) Str::ulid();
+        }
+        if ($info) {
+            self::$wide[$key] = true;
         }
 
-        return $widths[$key] !== null && $widths[$key] < self::LENGTH ? (string) Str::ulid() : self::make();
+        return self::make();
     }
 
     /** A UUID in the usual 8-4-4-4-12 form (any version, either case). */
