@@ -12,6 +12,7 @@ use Iquesters\Foundation\Models\BusinessEntity;
 use Iquesters\Foundation\Services\BusinessEntitySchemaGenerator;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityDefinition;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityDefinitionValidator;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
@@ -43,7 +44,7 @@ class BusinessEntityService
 
         $businessEntity = DB::transaction(function () use ($attributes, $parsed) {
             $businessEntity = BusinessEntity::create([
-                'uid' => (string) Str::ulid(),
+                'uid' => Uid::make(),
                 'ref_module' => $attributes['ref_module'] ?? null,
                 'name' => $attributes['name'],
                 'slug' => $this->uniqueSlug($attributes['slug'] ?? null ?: $attributes['name']),

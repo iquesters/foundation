@@ -7,12 +7,12 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\NavigationItem;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Admin → Navigation: each module's sidebar items and their tabs (child
@@ -52,9 +52,9 @@ class NavigationItemController extends Controller
         $data = $this->validated($request, $module);
 
         $item = NavigationItem::create($data + [
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'ref_module' => $module->id,
-            'key' => $module->name.'.custom-'.Str::lower((string) Str::ulid()),
+            'key' => $module->name.'.custom-'.Uid::make(),
             'source' => NavigationItem::SOURCE_ADMIN,
             'created_by' => auth()->id(),
             'updated_by' => auth()->id(),
@@ -168,7 +168,14 @@ class NavigationItemController extends Controller
 
         if ($data['target'] === 'table' && Schema::hasTable('table_schemas')
             && ! DB::table('table_schemas')->where('uid', $data['table_schema_uid'])->exists()) {
-            throw ValidationException::withMessages(['table_schema_uid' => 'Choose an existing table.']);
+            // A page opened before user-interface's schemas moved to UUIDv7 sends the old id.
+            $moved = Schema::hasColumn('table_schemas', 'legacy_uid')
+                ? DB::table('table_schemas')->where('legacy_uid', $data['table_schema_uid'])->value('uid')
+                : null;
+            if (! $moved) {
+                throw ValidationException::withMessages(['table_schema_uid' => 'Choose an existing table.']);
+            }
+            $data['table_schema_uid'] = $moved;
         }
 
         $parentId = null;

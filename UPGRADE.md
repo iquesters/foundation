@@ -1,5 +1,18 @@
 # Upgrading iquesters/foundation
 
+## 2.x → 2.6 (record ids become UUIDv7)
+
+- **Deploy foundation, user-interface, organisation and the other iquesters modules together**
+  and run all their migrations in one `php artisan migrate`. Foundation's `ConvertLegacyUids`
+  turns an old ULID sent in a `…uid` field into its UUID; a field pointing at another module's
+  table (e.g. a navigation item's `table_schema_uid`) only matches once that module's own uid
+  migration has run too.
+- Try the migrations on a copy of the live database first. Rolling back (`migrate:rollback`)
+  puts the old ULIDs back, links included; a backup is still the safer way back.
+- A module of your own that moves its uids: `Uid::acceptLegacyFor('Vendor\\Module\\Http\\Controllers',
+  '<its uid migration>')` in its service provider. Old links to its pages are then converted
+  only while that migration has run (not before `migrate`, not after a rollback).
+
 ## 1.x → 2.0
 
 Upgrade foundation, user-interface, user-management and organisation together (they are released

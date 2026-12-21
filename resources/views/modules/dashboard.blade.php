@@ -16,6 +16,28 @@
         <p class="small text-muted mb-3">{{ $module->description }}</p>
     @endif
 
+    {{-- A few numbers of the organisations you administer (Reporting\DashboardNumbers). --}}
+    @if (! empty($numbers['items']))
+        <section class="mb-4" aria-label="Numbers">
+            <div class="row g-2 g-md-3">
+                @foreach ($numbers['items'] as $number)
+                    <div class="col-6 col-lg-3">
+                        <div class="card h-100">
+                            <div class="card-body py-3">
+                                <div class="small text-muted">{{ $number['label'] }}</div>
+                                <div class="fs-4 fw-semibold lh-sm">{{ \Iquesters\Foundation\Reporting\Format::value($number['value'], $number['type'] ?? 'number', $numbers['currency']) }}</div>
+                                @if (! empty($number['note']))<div class="small text-muted">{{ $number['note'] }}</div>@endif
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+            @if ($numbers['report'])
+                <a href="{{ $numbers['report'] }}" class="d-inline-block small fw-medium mt-2">See the full report <i class="fas fa-arrow-right fa-xs" aria-hidden="true"></i></a>
+            @endif
+        </section>
+    @endif
+
     @if ($items->isEmpty())
         <div class="text-center text-muted py-5">
             <p class="mb-0 fw-medium">This module has no pages you can open yet.</p>

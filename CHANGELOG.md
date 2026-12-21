@@ -5,7 +5,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (review, 21 Dec)
+- **Upgrading from a version without `navigation_items`**: its migration copies the modules' menus while the uid column is still 26 wide, and failed on 36-character uids. `NavigationSync` uses `Uid::makeFor('navigation_items')`; `makeFor()` remembers only a column that is wide enough, so the same `migrate` run writes UUIDs once the column is widened.
+
+### Fixed (review of #48, 20 Dec)
+- **A hosts-only site's refusal message is generic**: "This site is for admins only." (was app-specific wording about hosting, pages and events).
+
+### Fixed (review of #48, 19 Dec)
+- **Old links after a rollback.** `Uid::acceptLegacyFor($namespace, $migration)`: a module names its uid upgrade migration, and `ConvertLegacyUids` converts old ULIDs only while that migration has run: not before `migrate`, and not after `migrate:rollback` (the record's uid is its ULID again, and the 301 to the UUID found nothing, cached by the browser). Without a name it works as before. The migrations table is read only for a request that carries an old ULID. Foundation's own controllers name `2026_12_09_000001_foundation_uids_to_uuid7`.
+- **Modules can be rolled back in any order.** `UidUpgrade::restoreReferences()` / `restoreJsonKeys()` find each old ULID from `legacy_uid` by the fixed rule, so a reference comes back even when the table it points to was rolled back first.
+
+### Added (19 Dec): reports
+- **`Reporting\Report`**: a module describes a report (its rows as a query of the viewer's organisations, the date column, columns with their type: text, number, money, date, datetime or status with coloured labels, filters, quick filters, totals, up to 3 summary cards, charts: line over time, bar, donut, and a row's details link) and tags it `Report::TAG` ('reports'). The report module (`iquesters/report`) draws them all the same way; without it nothing changes.
+- **`Reporting\DashboardNumbers`** (tag 'dashboard-numbers'): a module's few numbers at the top of its own dashboard (`/dashboard/{module}`), e.g. *Sales this month*, for the organisations the person administers. They work without the report module; with it, a *See the full report* link opens the module's report.
+- **`Reporting\ReportScope`**: whose data a report reads (the organisations, the viewer's time zone); the organisation module answers which organisations (`resolveUsing()`). **`Reporting\Format`**: amounts and counts as people read them (₹1,900).
+
+### Fixed (review of #48, 16 Dec)
+- **A menu item that opens a table can be saved before user-interface's schemas move to UUIDv7.** `ConvertLegacyUids` turned every sent `…uid` field into a UUID, also `table_schema_uid`, whose table still had ULIDs, so *Choose an existing table.* always came back. `table_schema_uid` and `form_schema_uid` are now left as sent (user-interface moves them itself); the navigation item form also accepts a table's old id once the schemas have moved.
+- Code style (Pint) in 8 files, so the lint check passes.
+
+### Fixed (review of #46, issue #47)
+- **Rolling the uid move back puts the links back too.** New `UidUpgrade::restoreReferences()` and `restoreJsonKeys()` undo `references()` and `jsonKeys()` from the converted tables' `legacy_uid` (call them before `restore()`). Foundation's migration `down()` now restores the `entity_uid`s in business entity definitions; user-interface uses them for its schema links.
+- **An old ULID still finds a record in the generic entity data API** (`entity/show|update|delete/{table}/{uid}`, and business entity records through it) once its module has moved that table to UUIDv7: a table with `legacy_uid` is looked up by the uid the ULID became.
+- **After rolling the uid move back, an old ULID finds its record again** in the generic entity data API: `legacy_uid` stays after a rollback while `uid` holds the ULIDs again, so a ULID found as it is is used as it is (only otherwise turned into its UUID).
+
+### Changed
+- **Record ids (`uid`) are UUIDv7** (RFC 9562, time-ordered; e.g. `019b0a6e-4c3f-7d2a-9b1e-5f0c2d8a7e61`) instead of ULIDs. `Support\Uid`: `make()`, `makeFor($table)` (a ULID while another module's table is still 26 wide), `PATTERN` for routes (a UUID or an old ULID), `fromLegacy()`, `normalize()`, `isUuid()`, `isLegacy()`. `Database\UidUpgrade` for each module's upgrade migration: `tables()` (widen to 36, convert, keep the old value in `legacy_uid`), `references()` (a column holding another table's uid), `jsonKeys()` (uids saved in JSON, changed in the text only), `restore()` (down). Middleware `ConvertLegacyUids` (web and api groups): on the routes of modules that say they moved over (`Uid::acceptLegacyFor()`), an old ULID in the address or in a sent `…uid` field becomes its UUID; a page opened by an old link is sent to its new address (301). `token`, `entity_uid` and `data_uid` are left alone. Foundation's own tables (modules, entities, navigations, navigation items, business entities, queues, API logs) are converted by `2026_12_09_000001_foundation_uids_to_uuid7`, and the entity uids in business entity definitions with them. Tables made for entities in the admin are left to their modules; new ones get a 36-wide uid.
+
 ### Added
+- **`Support\AccountLifecycle`**: what each module does when a person deletes their account or merges two. In its service provider's `boot()` a module registers a `blocker()` (why the account can't be deleted yet, in words for the person), an `eraser()` (blank what identifies the person in its rows and keep the rows) and a `mover()` (move its rows to the kept account; notes such as "both accounts were in one event"). `blockersFor()`, `erase()` and `move()` run them, erasers and movers in one transaction. user-management runs it.
+- **A hosts-only site and a separate public site** (e.g. host.shoz.in for hosts, shoz.in for attendees). New settings (FoundationConf): `public_site_url` (where attendees use the product; empty: this app), `host_admins_only` (off by default: a signed-in person who is neither a super-admin nor an organisation's admin can only sign in or out and start hosting; other pages send them to Start hosting, route `host.start`, or the public site; APIs are not affected) and `host_open_routes` (the route names always open).
+- `Support\PublicSite`: `url($path)` and `route($name, $params)` for attendee links (the same path on the public site when there is one), `pagesOn($module)`.
+- Middleware `public.pages:{module}`: a module's attendee pages switched by that module's own `public_pages` setting; off, a page opened by link redirects to the same path on the public site (old links keep working), anything else is not found. It runs before the sign-in check, so an old link opened while signed out goes to the public site too.
+- `Security\HostAccess::isHost($user)`: a super-admin or an organisation's admin; the organisation module answers which organisations (`resolveUsing()`).
 - **`PersonPhone::real($user)`** (`Iquesters\Foundation\Support\PersonPhone`): the account's mobile as `[code, number]` for prefilling a form's country code and mobile, only when it is the person's own: verified (signed in with it by code, `phone_verified_at`) or saved by them in Settings (`confirmedUsing()`, registered by user-management); a number an admin typed is not prefilled.
 - **`Phone::split($phone)`**: a stored number as `[code, number]`, however it was written (`+919800000001`, `+91 98000 00001`, or no code: the default).
 

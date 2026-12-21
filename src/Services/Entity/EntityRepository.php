@@ -5,9 +5,9 @@ namespace Iquesters\Foundation\Services\Entity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Query\DynamicEntityListQuery;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
 
@@ -46,6 +46,7 @@ class EntityRepository
 
     public function find(string $table, string $reference): ?object
     {
+        $reference = $this->current($table, $reference);
         $record = $this->visible($table)
             ->where($this->schema->referenceColumn($table, $reference), $reference)
             ->first();
@@ -61,6 +62,7 @@ class EntityRepository
 
     public function idFor(string $table, string $reference): ?int
     {
+        $reference = $this->current($table, $reference);
         $id = $this->visible($table)->where($this->schema->referenceColumn($table, $reference), $reference)->value('id');
 
         return $id ? (int) $id : null;
@@ -177,8 +179,26 @@ class EntityRepository
         return $query;
     }
 
+    /**
+     * An old ULID (an older app or a saved link) for a table its module has moved to UUIDv7
+     * (it has `legacy_uid`, see Database\UidUpgrade): the uid it became. Otherwise as given;
+     * also after a rollback, which puts the ULIDs back in `uid` and keeps `legacy_uid`.
+     */
+    private function current(string $table, string $reference): string
+    {
+        if (! Uid::isLegacy($reference) || ! $this->schema->hasColumn($table, 'legacy_uid')) {
+            return $reference;
+        }
+        if (DB::table($table)->where('uid', $reference)->exists()) {
+            return $reference;
+        }
+
+        return Uid::fromLegacy($reference);
+    }
+
     private function lockedExisting(string $table, string $reference): object
     {
+        $reference = $this->current($table, $reference);
         $existing = $this->visible($table)
             ->where($this->schema->referenceColumn($table, $reference), $reference)
             ->first();
@@ -218,7 +238,7 @@ class EntityRepository
 
         if (! $isUpdate) {
             if (in_array('uid', $columns, true) && empty($data['uid'])) {
-                $data['uid'] = (string) Str::ulid();
+                $data['uid'] = Uid::makeFor($table);
             }
             $set('status', EntityStatus::ACTIVE);
             $set('created_by', $userId);
