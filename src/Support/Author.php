@@ -23,6 +23,9 @@ final class Author
 {
     public const SYSTEM = 0;
 
+    /** @var array<string, true> tables whose author columns have no foreign key */
+    private static array $free = [];
+
     /** Shown for 0. */
     public const SYSTEM_NAME = 'System';
 
@@ -57,8 +60,27 @@ final class Author
         });
         if ($missing && auth()->id() === null) {
             foreach ($missing as $column) {
-                $model->setAttribute($column, self::SYSTEM);
+                if (! self::tiedToUsers($model, $column)) {
+                    $model->setAttribute($column, self::SYSTEM);
+                }
             }
         }
+    }
+
+    /** A module whose own update hasn't run yet: a foreign key there refuses 0, so it stays empty as before. */
+    private static function tiedToUsers(Model $model, string $column): bool
+    {
+        $connection = $model->getConnection();
+        $table = $connection->getDatabaseName().'.'.$model->getTable();
+        if (isset(self::$free[$table])) {
+            return false;
+        }
+        $tied = array_merge([], ...array_column($connection->getSchemaBuilder()->getForeignKeys($model->getTable()), 'columns'));
+        // Only a table that is free is remembered: the update may run in this same process.
+        if (! array_intersect(['created_by', 'updated_by'], $tied)) {
+            self::$free[$table] = true;
+        }
+
+        return in_array($column, $tied, true);
     }
 }

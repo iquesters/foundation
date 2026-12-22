@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - **The entity APIs keep their own filters** (`?status[neq]=deleted`, `?status[in]=a,b`): `IgnoreListsInFilters` dropped them.
 - **Tables made in the entity builder by an earlier version** lose the foreign keys of `created_by`, `updated_by` and `deleted_by` to users, so 0 (the system) can be saved there.
 - **The activity report holds everything for a super-admin** with no organisation chosen.
+- **A module whose own update hasn't run yet keeps working:** where `created_by`/`updated_by` still has a foreign key, `Author::fill()` leaves it empty instead of writing 0.
 - The entity pages show an unpublished entity's table name again.
 
 ### Added (22 Dec): a new version cuts nothing off
