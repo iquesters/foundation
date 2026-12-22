@@ -4,9 +4,12 @@ namespace Iquesters\Foundation\System\Package;
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 abstract class PackageInfo
 {
+    use Loggable;
+
     /* -------------------------------------------------
      | Constants
      |--------------------------------------------------*/
@@ -179,7 +182,7 @@ abstract class PackageInfo
         $seederPath = $packageRoot.'/database/seeders';
 
         if (! is_dir($seederPath)) {
-            \Log::debug('Seeders directory not found', [
+            static::logDebug('Seeders directory not found', [
                 'module' => $this->module_name,
                 'path' => $seederPath,
             ]);
@@ -193,7 +196,7 @@ abstract class PackageInfo
         $seederClass = $seederNamespace.'\\'.$expectedSeederName;
 
         if (! class_exists($seederClass)) {
-            \Log::warning('Seeder class not found', [
+            static::logWarning('Seeder class not found', [
                 'module' => $this->module_name,
                 'expected_class' => $seederClass,
                 'seeder_path' => $seederPath,
@@ -218,7 +221,7 @@ abstract class PackageInfo
             ];
 
         } else {
-            \Log::error('SeederCommand class not found', [
+            static::logError('SeederCommand class not found', [
                 'module' => $this->module_name,
                 'tried_classes' => [
                     $this->resolver->getConsoleNamespace().'\\SeederCommand',

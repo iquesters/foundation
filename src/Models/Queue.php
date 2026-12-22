@@ -4,9 +4,12 @@ namespace Iquesters\Foundation\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Iquesters\Foundation\System\Traits\HasMetas;
 
 class Queue extends Model
 {
+    use HasMetas;
+
     protected $fillable = [
         'uid',
         'name',
@@ -35,31 +38,6 @@ class Queue extends Model
     public function activeMetas(): HasMany
     {
         return $this->metas()->where('status', 'active');
-    }
-
-    /**
-     * Get meta value by key
-     */
-    public function getMetaValue(string $key, mixed $default = null): mixed
-    {
-        $meta = $this->activeMetas()->where('meta_key', $key)->first();
-
-        return $meta ? $meta->meta_value : $default;
-    }
-
-    /**
-     * Set meta value
-     */
-    public function setMetaValue(string $key, mixed $value): void
-    {
-        $this->metas()->updateOrCreate(
-            ['meta_key' => $key],
-            [
-                'meta_value' => $value,
-                'status' => 'active',
-                'updated_by' => auth()->id(),
-            ]
-        );
     }
 
     /**

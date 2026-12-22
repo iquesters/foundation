@@ -2,6 +2,10 @@
 
 namespace Iquesters\Foundation\Database\Seeders;
 
+use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Support\PersonGender;
+use Iquesters\Foundation\Support\Phone;
+
 class FoundationSeeder extends BaseSeeder
 {
     protected string $moduleName = 'foundation';
@@ -324,6 +328,12 @@ class FoundationSeeder extends BaseSeeder
             'meta_fields' => [],
             'metas' => [],
         ],
+        // The activity log: what a person did is part of their data; nobody edits an entry.
+        'activities' => [
+            'fields' => [],
+            'person' => 'user_id',
+            'api_writes' => false,
+        ],
     ];
 
     /**
@@ -331,7 +341,7 @@ class FoundationSeeder extends BaseSeeder
      */
     protected function seedCustom(): void
     {
-        // Add custom seeding logic here if needed
-        // Leave empty if none
+        // The lists the forms share, with their first choices (an admin's changes stay).
+        MasterList::seed(PersonGender::LIST, Phone::LIST);
     }
 }

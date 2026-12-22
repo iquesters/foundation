@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Foundation\Http\Controllers\ActivityController;
 use Iquesters\Foundation\Http\Controllers\BusinessEntityController;
 use Iquesters\Foundation\Http\Controllers\ConfigController;
 use Iquesters\Foundation\Http\Controllers\EntityController;
@@ -31,8 +32,13 @@ Route::middleware('web')->group(function () {
     Route::middleware('auth')->get('/dashboard/{module}', [ModuleDashboardController::class, 'show'])
         ->where('module', '[A-Za-z0-9_-]+')->name('module.dashboard');
 
-    Route::middleware(['auth', 'ensure.admin'])->group(function () {
+    // One entry of the activity log (the list is the report "activity" of the report module): a
+    // super-admin, or an admin of the entry's organisation (the controller checks).
+    Route::middleware('auth')->get('/activities/{uid}', [ActivityController::class, 'show'])->whereUuid('uid')->name('activities.show');
+    // The History tab of a record: its entries, newest first, a page at a time (same people).
+    Route::middleware('auth')->get('/activities/of/{type}/{uid}', [ActivityController::class, 'of'])->where(['type' => '[a-z][a-z0-9_]{0,63}', 'uid' => '[A-Za-z0-9-]{1,36}'])->name('activities.of');
 
+    Route::middleware(['auth', 'ensure.admin'])->group(function () {
         Route::prefix('entity')->name('entities.')->group(function () {
             Route::get('/', [EntityController::class, 'index'])->name('index');
             Route::get('/create', [EntityController::class, 'create'])->name('create');

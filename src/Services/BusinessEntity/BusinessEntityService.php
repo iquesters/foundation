@@ -5,6 +5,7 @@ namespace Iquesters\Foundation\Services\BusinessEntity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Contracts\SchemaModels;
 use Iquesters\Foundation\Events\BusinessEntityDefinitionChanged;
@@ -61,6 +62,7 @@ class BusinessEntityService
             return $businessEntity;
         });
 
+        ActivityLog::record('foundation.business_entity_created', $businessEntity, ['slug' => $businessEntity->slug]);
         static::logInfo('Business entity created', ['uid' => $businessEntity->uid, 'slug' => $businessEntity->slug]);
         BusinessEntityDefinitionChanged::dispatch($businessEntity, BusinessEntityDefinitionChanged::CREATED);
 
@@ -86,7 +88,12 @@ class BusinessEntityService
             $this->syncSchemas($businessEntity, $parsed);
         });
 
-        static::logInfo('Business entity updated', ['uid' => $businessEntity->uid]);
+        // Which parts changed, not the whole definition; saving it unchanged is no entry.
+        $changed = array_values(array_diff(array_keys($businessEntity->getChanges()), ['updated_at', 'updated_by']));
+        if ($changed !== []) {
+            ActivityLog::record('foundation.business_entity_changed', $businessEntity, ['slug' => $businessEntity->slug, 'changed' => $changed]);
+        }
+        static::logInfo('Business entity updated', ['uid' => $businessEntity->uid, 'by' => auth()->id()]);
         BusinessEntityDefinitionChanged::dispatch($businessEntity, BusinessEntityDefinitionChanged::UPDATED);
 
         return $businessEntity;
@@ -112,7 +119,8 @@ class BusinessEntityService
             }
         });
 
-        static::logInfo('Business entity deleted', ['uid' => $businessEntity->uid]);
+        ActivityLog::record('foundation.business_entity_deleted', $businessEntity, ['slug' => $businessEntity->slug]);
+        static::logInfo('Business entity deleted', ['uid' => $businessEntity->uid, 'by' => auth()->id()]);
         BusinessEntityDefinitionChanged::dispatch($businessEntity, BusinessEntityDefinitionChanged::DELETED);
     }
 

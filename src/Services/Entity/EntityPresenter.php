@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Helpers\DateTimeHelper;
+use Iquesters\Foundation\Support\Author;
 
 /**
  * Shapes entity records for API responses: redacts sensitive fields and adds
@@ -97,8 +98,11 @@ class EntityPresenter
         $userId = $record->updated_by ?? $record->created_by ?? null;
         $timestamp = $record->updated_at ?? $record->created_at ?? null;
 
+        // Only a table that keeps authors: without these columns there is nobody to name.
+        $keepsAuthors = property_exists($record, 'created_by') || property_exists($record, 'updated_by');
+
         return [
-            'user_name' => $userNames[$userId] ?? null,
+            'user_name' => $keepsAuthors ? Author::name($userId, $userNames[$userId ?? 0] ?? null) : null,
             'display_datetime' => DateTimeHelper::displayDateTime($timestamp),
         ];
     }

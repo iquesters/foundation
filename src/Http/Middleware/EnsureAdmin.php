@@ -4,6 +4,8 @@ namespace Iquesters\Foundation\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -46,6 +48,11 @@ class EnsureAdmin
                 'path' => $request->path(),
                 'method' => $request->method(),
             ]);
+
+            // Once an hour for each person and page: a page tried again and again is one entry.
+            if ($user && RateLimiter::attempt("activity-refused:{$user->getAuthIdentifier()}:".sha1($request->path()), 1, fn () => true, 3600)) {
+                ActivityLog::record('foundation.access_refused', null, ['page' => $request->path()]);
+            }
 
             abort(Response::HTTP_FORBIDDEN, 'You do not have permission to access this resource.');
         }

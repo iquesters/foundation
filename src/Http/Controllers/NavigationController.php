@@ -146,7 +146,7 @@ class NavigationController extends Controller
      */
     public function loadModuleSubMenu($moduleUid)
     {
-        static::logInfo('loadModuleSubMenu started', [
+        static::logDebug('loadModuleSubMenu started', [
             'module_uid' => $moduleUid,
         ]);
 
@@ -166,7 +166,7 @@ class NavigationController extends Controller
                 ], 404);
             }
 
-            static::logInfo('Module loaded', [
+            static::logDebug('Module loaded', [
                 'module_id' => $module->id,
                 'module_name' => $module->name,
             ]);
@@ -206,7 +206,7 @@ class NavigationController extends Controller
                 ]
             );
 
-            static::logInfo('Navigation resolved', [
+            static::logDebug('Navigation resolved', [
                 'navigation_id' => $navigation->id,
                 'navigation_name' => $navigationName,
             ]);
@@ -253,7 +253,7 @@ class NavigationController extends Controller
                 ->filter()
                 ->values();
 
-            static::logInfo('Submenu build completed', [
+            static::logDebug('Submenu build completed', [
                 'submenu_count' => $orderedSubMenu->count(),
             ]);
 

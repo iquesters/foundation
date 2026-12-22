@@ -61,13 +61,8 @@ class EntitySchemaResolver
         }
 
         $entity = FoundationEntity::query()
-            ->whereHas('metas', function ($query) use ($table) {
-                $query->where(function ($q) use ($table) {
-                    $q->where('meta_key', 'published_table_name')->where('meta_value', $table);
-                })->orWhere(function ($q) use ($table) {
-                    $q->where('meta_key', 'table_name')->where('meta_value', $table);
-                });
-            })
+            ->where(fn ($query) => $query->where('table_name', $table)
+                ->orWhereHas('metas', fn ($q) => $q->where('meta_key', 'published_table_name')->where('meta_value', $table)))
             ->first();
 
         if (! $entity) {

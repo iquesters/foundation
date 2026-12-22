@@ -49,14 +49,7 @@ trait BusinessDemo
             'updated_at' => now(),
         ]);
 
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $id,
-            'meta_key' => 'table_name',
-            'meta_value' => $published ? $table : 'not_a_table_'.Str::lower(Str::random(6)),
-            'status' => 'active',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $id)->update(['table_name' => $published ? $table : 'not_a_table_'.Str::lower(Str::random(6))]);
 
         return $uid;
     }

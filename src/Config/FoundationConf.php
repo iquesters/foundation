@@ -2,8 +2,10 @@
 
 namespace Iquesters\Foundation\Config;
 
+use Illuminate\Validation\Rule;
 use Iquesters\Foundation\Enums\Module;
 use Iquesters\Foundation\Support\BaseConf;
+use Iquesters\Foundation\Support\Phone;
 
 /**
  * Foundation's DB-backed settings (see docs/developer/configuration.md).
@@ -62,6 +64,28 @@ class FoundationConf extends BaseConf
      */
     protected string $host_open_routes;
 
+    /**
+     * The lowest level written to the log: auto (debug lines only with APP_DEBUG on) |
+     * debug | info | notice | warning | error. Set "debug" for a while to look into a
+     * problem on a live server, then back to auto. See Support\LogLevel.
+     */
+    protected string $log_level;
+
+    /** The country code a mobile number field starts with, e.g. "+91". */
+    protected string $default_country_code;
+
+    /** The activity log: entries are deleted after this many days (activity:prune). 0: kept. */
+    protected int $activity_days;
+
+    /** The IP address and device of an entry: deleted earlier, after this many days. 0: kept. */
+    protected int $activity_device_days;
+
+    /**
+     * Log files (the app's and the web server's) are deleted after this many days (logs:prune).
+     * India's CERT-In rules ask for 180. 0: kept.
+     */
+    protected int $log_keep_days;
+
     protected function prepareDefault(BaseConf $default_values)
     {
         $default_values->admin_roles = 'super-admin';
@@ -71,6 +95,11 @@ class FoundationConf extends BaseConf
         $default_values->public_site_url = '';
         $default_values->host_admins_only = false;
         $default_values->host_open_routes = self::OPEN_ROUTES;
+        $default_values->log_level = 'auto';
+        $default_values->default_country_code = '+91';
+        $default_values->activity_days = 0;
+        $default_values->activity_device_days = 0;
+        $default_values->log_keep_days = 180;
     }
 
     protected function rules(): array
@@ -83,6 +112,11 @@ class FoundationConf extends BaseConf
             'public_site_url' => ['nullable', 'string', 'url:http,https', 'max:255'],
             'host_admins_only' => 'boolean',
             'host_open_routes' => 'nullable|string|max:2000',
+            'log_level' => 'in:auto,debug,info,notice,warning,error',
+            'default_country_code' => ['string', Rule::in(Phone::codes())],
+            'activity_days' => 'integer|min:0|max:36500',
+            'activity_device_days' => 'integer|min:0|max:36500',
+            'log_keep_days' => 'integer|min:0|max:36500',
         ];
     }
 }

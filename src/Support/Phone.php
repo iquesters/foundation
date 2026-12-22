@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Support;
 
+use Iquesters\Foundation\Enums\Module;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumber;
 use libphonenumber\PhoneNumberFormat;
@@ -24,6 +25,9 @@ class Phone
     /** Shown first in country lists (most members are here); then every other country A–Z. */
     public const FIRST = ['IN', 'AE', 'US', 'CA', 'GB', 'SA', 'QA', 'OM', 'KW', 'BH', 'SG', 'AU', 'BD', 'NP'];
 
+    /** The master data list of countries. */
+    public const LIST = 'country';
+
     private static ?array $countries = null;
 
     /** @return array<string, array{0: string, 1: int}> region => [name, dialling code] */
@@ -41,15 +45,31 @@ class Phone
      */
     public static function options(): array
     {
-        $countries = self::countries();
-        $first = array_intersect_key(array_replace(array_flip(self::FIRST), $countries), $countries);
-        $rest = array_diff_key($countries, $first);
-        $options = [];
-        foreach ($first + $rest as [$name, $code]) {
-            $options[] = ['value' => '+'.$code, 'label' => "{$name} (+{$code})"];
+        return MasterList::options(self::LIST);
+    }
+
+    /** The master data list "country" (region => name): an admin may rename, reorder or hide a country. */
+    public static function defineList(): void
+    {
+        $names = array_map(fn ($country) => $country[0], self::countries());
+        $first = array_intersect_key(array_replace(array_flip(self::FIRST), $names), $names);
+        MasterList::define(self::LIST, 'Country', $first + $names, function (string $region, string $name) {
+            $code = self::countries()[$region][1] ?? null; // the code is the library's, not an admin's
+
+            return $code ? ['value' => '+'.$code, 'label' => "{$name} (+{$code})"] : null;
+        });
+    }
+
+    /** The country code a form starts with (setting default_country_code). */
+    public static function defaultCode(): string
+    {
+        try {
+            $code = (string) ConfProvider::from(Module::FOUNDATION)->default_country_code;
+        } catch (\Throwable) {
+            $code = '';
         }
 
-        return $options;
+        return in_array($code, self::codes(), true) ? $code : '+91';
     }
 
     /** @return string[] every dialling code ("+91", "+1"…), for validation */
@@ -79,8 +99,9 @@ class Phone
      *
      * @return array{0: string, 1: string}
      */
-    public static function split(?string $phone, string $defaultCode = '+91'): array
+    public static function split(?string $phone, ?string $defaultCode = null): array
     {
+        $defaultCode ??= self::defaultCode();
         $phone = trim((string) $phone);
         if ($phone === '') {
             return [$defaultCode, ''];

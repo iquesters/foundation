@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Support;
 
 use ArrayObject;
 use InvalidArgumentException;
+use Iquesters\Foundation\Enums\Module;
 
 class ConfProvider
 {
@@ -79,6 +80,9 @@ class ConfProvider
             $instances->exchangeArray([]);
         } else {
             unset($instances[$module]);
+        }
+        if ($module === null || $module === Module::FOUNDATION) {
+            LogLevel::forget();
         }
     }
 

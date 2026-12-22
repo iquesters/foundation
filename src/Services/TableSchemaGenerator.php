@@ -13,7 +13,7 @@ class TableSchemaGenerator
 
     public function generate(Entity $entity, array $customFields, string $formSchemaUid): array
     {
-        $baseTableName = $entity->getMeta('table_name') ?: $this->generateTableName($entity->entity_name);
+        $baseTableName = $entity->table_name ?: $this->generateTableName($entity->entity_name);
 
         return $this->build($this->pluralizeTableName($baseTableName), $customFields, $formSchemaUid);
     }

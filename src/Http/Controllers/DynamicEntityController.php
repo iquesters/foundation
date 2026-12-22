@@ -5,6 +5,7 @@ namespace Iquesters\Foundation\Http\Controllers;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Constants\EntityListParams;
 use Iquesters\Foundation\Constants\HttpStatusCode;
 use Iquesters\Foundation\Http\Query\ParsesListQuery;
@@ -102,7 +103,8 @@ class DynamicEntityController extends Controller
             [$mainData, $metaData] = $this->validatedData($request, $entity, false);
 
             $record = $this->repository->create($entity, $mainData, $metaData);
-            $this->logDebug("Dynamic entity record created | entity={$entity} | record_id=".($record->id ?? 'null'));
+            $this->logInfo('Entity record created', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
+            ActivityLog::record('foundation.record_created', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
 
             return ApiResponse::created($this->presenter->one($record), 'Record created successfully');
         } catch (Throwable $e) {
@@ -117,7 +119,8 @@ class DynamicEntityController extends Controller
             [$mainData, $metaData] = $this->validatedData($request, $entity, true, $data_uid);
 
             $record = $this->repository->update($entity, $data_uid, $mainData, $metaData);
-            $this->logDebug("Dynamic entity record updated | entity={$entity} | record_id=".($record->id ?? 'null'));
+            $this->logInfo('Entity record updated', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
+            ActivityLog::record('foundation.record_changed', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
 
             return ApiResponse::success($this->presenter->one($record), 'Record updated successfully');
         } catch (Throwable $e) {
@@ -132,7 +135,8 @@ class DynamicEntityController extends Controller
             $this->schema->ensureEntityTableExists($entity);
 
             $record = $this->repository->softDelete($entity, $data_uid);
-            $this->logDebug("Dynamic entity record soft deleted | entity={$entity} | record_id=".($record->id ?? 'null'));
+            $this->logInfo('Entity record deleted', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
+            ActivityLog::record('foundation.record_deleted', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
 
             return ApiResponse::success($this->presenter->one($record), 'Record deleted successfully');
         } catch (Throwable $e) {

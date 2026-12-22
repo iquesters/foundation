@@ -4,12 +4,14 @@ namespace Iquesters\Foundation\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\Models\Module;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Spatie\Permission\Models\Role;
 
 class ModuleController extends Controller
 {
+    use Loggable;
+
     /**
      * Show form to assign modules to roles
      */
@@ -57,7 +59,7 @@ class ModuleController extends Controller
                 }
             }
 
-            Log::info('Modules assigned to role', [
+            static::logInfo('Modules assigned to role', [
                 'role_id' => $role->id,
                 'role_name' => $role->name,
                 'modules' => $request->modules ?? [],
@@ -68,7 +70,7 @@ class ModuleController extends Controller
                 ->with('success', 'Modules assigned to role successfully');
 
         } catch (\Exception $e) {
-            Log::error('Error assigning modules to role', [
+            static::logError('Error assigning modules to role', [
                 'role_id' => $role->id,
                 'error' => $e->getMessage(),
                 'user_id' => auth()->id(),

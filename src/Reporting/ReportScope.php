@@ -10,6 +10,9 @@ use Iquesters\Foundation\Support\LocalTime;
  * their time zone. Which organisations is the organisation module's answer (it registers it
  * with resolveUsing()): the one chosen in the header when the person administers it, else
  * every one they administer. Without that module: none, so nothing is shown.
+ *
+ * A super-admin's scope holds only the organisation they chose in the header, also when they
+ * administer some themselves; none chosen: empty, and the activity report shows everything.
  */
 final class ReportScope
 {

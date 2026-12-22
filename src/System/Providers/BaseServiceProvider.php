@@ -2,16 +2,18 @@
 
 namespace Iquesters\Foundation\System\Providers;
 
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Routing\ModuleApi;
 use Iquesters\Foundation\Support\ConfProvider;
 use Iquesters\Foundation\System\Package\NamespaceResolver;
 use Iquesters\Foundation\System\Package\PackageInfo;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 abstract class BaseServiceProvider extends ServiceProvider
 {
+    use Loggable;
+
     /* -------------------------------------------------
      | Register Method
      |--------------------------------------------------*/
@@ -89,12 +91,6 @@ abstract class BaseServiceProvider extends ServiceProvider
 
         if ($confClass && $confModule) {
             ConfProvider::register($confModule, $confClass);
-
-        } else {
-            Log::debug('ConfProvider not registered (no config class or module found)', [
-                'conf_class' => $confClass,
-                'conf_module' => $confModule,
-            ]);
         }
     }
 
@@ -158,10 +154,6 @@ abstract class BaseServiceProvider extends ServiceProvider
 
         if ($allCommands) {
             $this->commands($allCommands);
-            Log::debug('Registered commands', [
-                'count' => count($allCommands),
-                'commands' => $allCommands,
-            ]);
         }
     }
 

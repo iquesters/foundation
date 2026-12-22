@@ -29,7 +29,7 @@ class PersonPhone
      *
      * @return array{0: string, 1: string}|null
      */
-    public static function real(?object $user, string $defaultCode = '+91'): ?array
+    public static function real(?object $user, ?string $defaultCode = null): ?array
     {
         $phone = trim((string) ($user->phone ?? ''));
         if (! $user || $phone === '') {

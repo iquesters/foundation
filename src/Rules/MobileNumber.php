@@ -19,7 +19,7 @@ class MobileNumber implements DataAwareRule, ValidationRule
 {
     private array $data = [];
 
-    public function __construct(private ?string $codeField = null, private string $defaultCode = '+91') {}
+    public function __construct(private ?string $codeField = null, private ?string $defaultCode = null) {}
 
     public function setData(array $data): static
     {
@@ -33,7 +33,7 @@ class MobileNumber implements DataAwareRule, ValidationRule
         if ($value === null || trim((string) $value) === '') {
             return; // required or not: the other rules say
         }
-        $code = (string) (data_get($this->data, $this->codeKey($attribute)) ?: $this->defaultCode);
+        $code = (string) (data_get($this->data, $this->codeKey($attribute)) ?: ($this->defaultCode ?? Phone::defaultCode()));
         if (Phone::isValid($code, (string) $value)) {
             return;
         }

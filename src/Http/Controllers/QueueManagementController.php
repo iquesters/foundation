@@ -5,11 +5,13 @@ namespace Iquesters\Foundation\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\Services\QueueManager;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class QueueManagementController extends Controller
 {
+    use Loggable;
+
     protected $queueManager;
 
     public function __construct(QueueManager $queueManager)
@@ -208,7 +210,7 @@ class QueueManagementController extends Controller
     //         ]));
     //     }
 
-    //     Log::info('Scheduler started manually from UI');
+    //     static::logDebug('Scheduler started manually from UI');
 
     //     return response()->json([
     //         'success' => true,
@@ -243,7 +245,7 @@ class QueueManagementController extends Controller
         }
 
         // Write to Laravel Log
-        \Log::info('Queue System: Scheduler started via UI', [
+        static::logInfo('Queue System: Scheduler started via UI', [
             'php_path' => $phpPath,
             'pid' => $pid,
             'command' => $cmd,
@@ -299,7 +301,7 @@ class QueueManagementController extends Controller
             @unlink($lockFile);
         }
 
-        Log::info('Scheduler stopped manually from UI');
+        static::logInfo('Scheduler stopped from the UI', ['user_id' => auth()->id()]);
 
         return response()->json([
             'success' => true,
@@ -419,7 +421,7 @@ class QueueManagementController extends Controller
         // Delete from failed jobs
         DB::table('failed_jobs')->where('uuid', $jobId)->delete();
 
-        Log::info('Failed job retried', ['job_id' => $jobId, 'queue' => $failedJob->queue]);
+        static::logInfo('Failed job retried', ['job_id' => $jobId, 'queue' => $failedJob->queue]);
 
         return response()->json([
             'success' => true,
@@ -441,7 +443,7 @@ class QueueManagementController extends Controller
             ], 404);
         }
 
-        Log::info('Failed job deleted', ['job_id' => $jobId]);
+        static::logInfo('Failed job deleted', ['job_id' => $jobId]);
 
         return response()->json([
             'success' => true,

@@ -4,11 +4,13 @@ namespace Iquesters\Foundation\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /** Shared lifecycle check after authentication; public guest/service calls pass. */
 class EnsureActiveAccount
 {
+    use Loggable;
+
     public function handle(Request $request, Closure $next)
     {
         // On legacy deployments users.status may not exist yet. Keep the
@@ -22,7 +24,7 @@ class EnsureActiveAccount
         // A disabled user must still be able to terminate their web session.
         if ($user && ! $request->routeIs('logout')
             && (! method_exists($user, 'getAttribute') || strtolower((string) $user->getAttribute('status')) !== 'active')) {
-            Log::warning('account_security.inactive_session_denied', ['user_id' => $user->getAuthIdentifier()]);
+            static::logWarning('account_security.inactive_session_denied', ['user_id' => $user->getAuthIdentifier()]);
             abort(401, 'Account is unavailable.');
         }
 

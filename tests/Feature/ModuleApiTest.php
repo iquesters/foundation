@@ -8,10 +8,11 @@ class ModuleApiTest extends TestCase
 {
     public function test_api_index_lists_module_versions(): void
     {
-        $this->getJson('/api')
+        // The same envelope as every other API answer.
+        $this->get('/api')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('modules.foundation', ['v1']);
+            ->assertJsonPath('response_schema.data.modules.foundation', ['v1']);
     }
 
     public function test_each_module_version_has_a_status_route(): void

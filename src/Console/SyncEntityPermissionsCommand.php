@@ -18,12 +18,9 @@ class SyncEntityPermissionsCommand extends Command
 
     public function handle(): int
     {
-        $tables = DB::table('entity_metas')
-            ->whereIn('meta_key', ['table_name', 'published_table_name'])
-            ->whereNotNull('meta_value')
-            ->where('meta_value', '<>', '')
-            ->distinct()
-            ->pluck('meta_value');
+        $tables = DB::table('entities')->whereNotNull('table_name')->pluck('table_name')
+            ->merge(DB::table('entity_metas')->where('meta_key', 'published_table_name')->pluck('meta_value'))
+            ->filter()->unique()->values();
 
         foreach ($tables as $table) {
             EntityPermission::ensureFor($table);

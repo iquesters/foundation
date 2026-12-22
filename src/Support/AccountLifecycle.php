@@ -4,7 +4,7 @@ namespace Iquesters\Foundation\Support;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
  * What each module does when a person deletes their account or merges two accounts.
@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Log;
  */
 final class AccountLifecycle
 {
+    use Loggable;
+
     /** @var array<string, Closure(int): array<int, string>> */
     private static array $blockers = [];
 
@@ -76,7 +78,7 @@ final class AccountLifecycle
         DB::transaction(function () use ($userId) {
             foreach (self::$erasers as $module => $erase) {
                 $erase($userId);
-                Log::info("Account erased in {$module}", ['user_id' => $userId]);
+                static::logInfo("Account erased in {$module}", ['user_id' => $userId]);
             }
         });
     }
@@ -96,7 +98,7 @@ final class AccountLifecycle
                         $notes[] = trim($note);
                     }
                 }
-                Log::info("Account moved in {$module}", ['from' => $fromUserId, 'to' => $toUserId]);
+                static::logInfo("Account moved in {$module}", ['from' => $fromUserId, 'to' => $toUserId]);
             }
 
             return $notes;

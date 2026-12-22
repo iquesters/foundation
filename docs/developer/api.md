@@ -55,7 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
 | Middleware | `api`, `RequestMiddleware` (request id, logging), `ResponseMiddleware` (standard envelope) |
 | Response | wrapped in the standard envelope: payload in `response_schema.data` |
 | Status | `GET /api/{module}/{version}` → `{module, version}` |
-| Index | `GET /api` → every module and its versions |
+| Index | `GET /api` → `{modules}`: every module and its versions |
 
 Per module, from `config/foundation.php` (merged by foundation, publish to override):
 

@@ -25,10 +25,7 @@ class EntityApiTest extends TestCase
             'status' => 'active',
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'demo_items',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'demo_items']);
 
         $rows = [];
         for ($i = 1; $i <= 120; $i++) {
@@ -135,6 +132,19 @@ class EntityApiTest extends TestCase
             ->assertJsonPath('response_schema.meta.pagination.total', 0);
     }
 
+    public function test_records_are_filtered_by_status_with_an_operator(): void
+    {
+        $this->actingAsAdmin();
+        // Only fields of the definition are filtered by.
+        DB::table('entities')->where('table_name', 'demo_items')->update(['fields' => json_encode(array_map(fn ($name) => ['name' => $name, 'type' => 'string', 'nullable' => false], ['name' => 'name', 'status' => 'status']))]);
+        DB::table('demo_items')->where('name', 'Item 1')->update(['status' => 'draft']);
+        $names = fn (string $filter) => array_column($this->getJson("/api/foundation/v1/entity/list/demo_items?length=100&{$filter}")->assertOk()->json('response_schema.data'), 'name');
+
+        $this->assertSame(['Item 1'], $names('status[in]=draft,other'));
+        $this->assertSame(['Item 1'], $names('status[neq]=active'));
+        $this->assertNotContains('Item 1', $names('status[neq]=draft'));
+    }
+
     public function test_search_combines_with_sort(): void
     {
         $this->actingAsAdmin();
@@ -166,10 +176,7 @@ class EntityApiTest extends TestCase
             'fields' => json_encode(['name' => ['name' => 'name', 'type' => 'string', 'nullable' => false]]),
             'meta_fields' => json_encode([]), 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'moved_items',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'moved_items']);
         // An app saved this record's id before its module moved the table to UUIDv7.
         $old = (string) Str::ulid();
         DB::table('moved_items')->insert(['uid' => Uid::fromLegacy($old), 'legacy_uid' => $old, 'name' => 'Saved by an older app', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);

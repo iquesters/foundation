@@ -5,6 +5,7 @@ namespace Iquesters\Foundation\Services\Navigation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Models\NavigationItem;
 use Iquesters\Foundation\Support\Uid;
@@ -72,7 +73,8 @@ class NavigationSync
 
         $seen = [];
 
-        DB::transaction(function () use ($module, $declared, &$seen) {
+        // The module's own menu, not something a person changed.
+        ActivityLog::without(fn () => DB::transaction(function () use ($module, $declared, &$seen) {
             $this->syncLevel($module, is_array($declared) ? array_values($declared) : [], null, $module->name, $this->legacyOrder($module), $seen);
 
             // Gone from the module's declaration: hidden (admins' own items and edits stay).
@@ -83,7 +85,7 @@ class NavigationSync
                 ->update(['status' => 'inactive', 'updated_at' => now()]);
 
             $this->ensureSystemItems($module);
-        });
+        }));
     }
 
     /**

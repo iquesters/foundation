@@ -21,7 +21,7 @@
 
     // Generic entity API (iquesters/user-interface v1), keyed by the entity's table name.
     $entityApiBase = url('/api/user-interface/v1/entity');
-    $entityTable = $entity->getMeta('published_table_name') ?: $entity->getMeta('table_name') ?: $entity->slug;
+    $entityTable = $entity->getMeta('published_table_name') ?: $entity->getAttribute('table_name') ?: $entity->slug;
 
     $apis = [
         ['GET', 'success', "{$entityApiBase}/list/{$entityTable}"],

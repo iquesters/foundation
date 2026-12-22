@@ -3,11 +3,13 @@
 namespace Iquesters\Foundation\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class QueueManager
 {
+    use Loggable;
+
     /**
      * Get all active queues with their metadata
      */
@@ -72,7 +74,7 @@ class QueueManager
     //     $queue = DB::table('queues')->where('name', $queueName)->first();
 
     //     if (!$queue) {
-    //         Log::error("Queue not found: {$queueName}");
+    //         static::logError("Queue not found: {$queueName}");
     //         return false;
     //     }
 
@@ -86,7 +88,7 @@ class QueueManager
     //     $runningWorkers = $this->getRunningWorkersCount($queueName);
 
     //     if ($runningWorkers >= $maxWorkers) {
-    //         Log::info("Max workers already running for queue: {$queueName}");
+    //         static::logInfo("Max workers already running for queue: {$queueName}");
     //         return false;
     //     }
 
@@ -119,7 +121,7 @@ class QueueManager
     //         exec($cmd);
     //     }
 
-    //     Log::info("Worker started for queue: {$queueName}", [
+    //     static::logInfo("Worker started for queue: {$queueName}", [
     //         'command' => $cmd,
     //         'running_workers' => $runningWorkers + 1,
     //         'max_workers' => $maxWorkers
@@ -133,7 +135,7 @@ class QueueManager
         $queue = DB::table('queues')->where('name', $queueName)->first();
 
         if (! $queue) {
-            Log::error("Queue not found: {$queueName}");
+            static::logError("Queue not found: {$queueName}");
 
             return false;
         }
@@ -149,7 +151,7 @@ class QueueManager
 
         // CRITICAL: Check if we're already at max workers
         if ($runningWorkers >= $maxWorkers) {
-            Log::debug("Max workers already running for queue: {$queueName}", [
+            static::logDebug("Max workers already running for queue: {$queueName}", [
                 'running' => $runningWorkers,
                 'max' => $maxWorkers,
             ]);
@@ -162,7 +164,7 @@ class QueueManager
         $sleep = (int) ($metas['sleep'] ?? 3);
         $memory = (int) ($metas['memory'] ?? 128);
         $connection = $this->resolveConnection($metas);
-        Log::debug('Attempting to start worker', [
+        static::logDebug('Attempting to start worker', [
             'queue' => $queueName,
             'connection' => $connection,
             'max_workers' => $maxWorkers,
@@ -175,7 +177,7 @@ class QueueManager
         try {
             $this->forkWorkerProcess($connection, $queueName, $timeout, $tries, $sleep, $memory);
 
-            Log::info("Worker started for queue: {$queueName}", [
+            static::logInfo("Worker started for queue: {$queueName}", [
                 'connection' => $connection,
                 'running_workers' => $runningWorkers + 1,
                 'max_workers' => $maxWorkers,
@@ -183,7 +185,7 @@ class QueueManager
 
             return true;
         } catch (\Exception $e) {
-            Log::error('Failed to start worker', [
+            static::logError('Failed to start worker', [
                 'queue' => $queueName,
                 'error' => $e->getMessage(),
             ]);
@@ -247,7 +249,7 @@ class QueueManager
         $availableConnections = array_keys(config('queue.connections', []));
 
         if (! in_array($connection, $availableConnections, true)) {
-            Log::warning('Invalid queue connection configured, falling back to database', [
+            static::logWarning('Invalid queue connection configured, falling back to database', [
                 'configured_connection' => $connection,
                 'fallback' => 'database',
                 'available_connections' => $availableConnections,
@@ -284,7 +286,7 @@ class QueueManager
             $availableSlots = $maxWorkers - $runningWorkers;
 
             if ($availableSlots <= 0) {
-                Log::debug("Queue {$queueName} already at max workers", [
+                static::logDebug("Queue {$queueName} already at max workers", [
                     'running' => $runningWorkers,
                     'max' => $maxWorkers,
                 ]);
@@ -296,7 +298,7 @@ class QueueManager
             // Each worker will process 1 job (--max-jobs=1)
             $workersToStart = min($availableSlots, $jobCounts['waiting']);
 
-            Log::info("Starting workers for queue: {$queueName}", [
+            static::logInfo("Starting workers for queue: {$queueName}", [
                 'waiting_jobs' => $jobCounts['waiting'],
                 'running_workers' => $runningWorkers,
                 'max_workers' => $maxWorkers,
