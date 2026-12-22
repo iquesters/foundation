@@ -3,11 +3,11 @@
 namespace Iquesters\Foundation\Tests\Feature;
 
 use Illuminate\Queue\Events\Looping;
-use Illuminate\Support\Facades\Event;
-use Symfony\Component\Process\Process;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Iquesters\Foundation\Support\Deploying;
 use Iquesters\Foundation\Tests\TestCase;
+use Symfony\Component\Process\Process;
 
 class DeployingTest extends TestCase
 {
@@ -22,7 +22,9 @@ class DeployingTest extends TestCase
     {
         $this->freezeSecond();
         $moved = null;
-        Deploying::whenOver('test', function (int $seconds) use (&$moved) { $moved = $seconds; });
+        Deploying::whenOver('test', function (int $seconds) use (&$moved) {
+            $moved = $seconds;
+        });
         $started = now();
 
         $this->artisan('deploy:pause')->assertSuccessful();

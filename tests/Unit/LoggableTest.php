@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Tests\Unit;
 
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
+use Iquesters\Foundation\Support\LogLevel;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Foundation\Tests\TestCase;
 
@@ -34,7 +35,7 @@ class LoggableTest extends TestCase
     public function test_method_start_and_end_report_duration(): void
     {
         config(['app.debug' => true]); // debug lines, see LogLevelTest
-        \Iquesters\Foundation\Support\LogLevel::forget();
+        LogLevel::forget();
         LoggableSubject::timed();
 
         $this->assertStringContainsString('[LoggableSubject::timed(', $this->logged[0][1]);

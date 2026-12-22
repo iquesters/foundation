@@ -2,10 +2,10 @@
 
 namespace Iquesters\Foundation\Support\Settings;
 
-use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\ConfSecret;
 
 /**

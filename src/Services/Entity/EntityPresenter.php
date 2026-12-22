@@ -2,12 +2,12 @@
 
 namespace Iquesters\Foundation\Services\Entity;
 
-use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Helpers\DateTimeHelper;
+use Iquesters\Foundation\Support\Author;
 
 /**
  * Shapes entity records for API responses: redacts sensitive fields and adds

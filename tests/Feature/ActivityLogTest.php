@@ -3,6 +3,7 @@
 namespace Iquesters\Foundation\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Activity\ActivityReport;
 use Iquesters\Foundation\Enums\Module;
@@ -177,7 +178,7 @@ class ActivityLogTest extends TestCase
         $this->artisan('person:export', ['person' => $user->email])->assertSuccessful();
         $this->artisan('person:export', ['person' => 'nobody@example.test'])->assertFailed();
         $this->assertDatabaseHas('activities', ['action' => 'foundation.person_exported']);
-        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('person-exports');
+        Storage::disk('local')->deleteDirectory('person-exports');
     }
 
     private function defineUsers(): void

@@ -105,7 +105,7 @@ final class ActivityLog
                 return $activity;
             });
         } catch (\Throwable $e) {
-            static::logWarning('An activity was not recorded', ['action' => $action, 'error' => $e->getMessage()]);
+            self::logWarning('An activity was not recorded', ['action' => $action, 'error' => $e->getMessage()]);
 
             return null;
         }

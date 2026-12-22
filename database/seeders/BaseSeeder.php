@@ -2,7 +2,6 @@
 
 namespace Iquesters\Foundation\Database\Seeders;
 
-use Iquesters\Foundation\Support\Author;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -10,6 +9,7 @@ use Illuminate\Support\Str;
 use Iquesters\Foundation\Jobs\BaseJob;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Traits\Loggable;

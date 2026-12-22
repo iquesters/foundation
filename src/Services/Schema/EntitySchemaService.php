@@ -2,13 +2,13 @@
 
 namespace Iquesters\Foundation\Services\Schema;
 
-use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\BusinessEntity;
 use Iquesters\Foundation\Models\Entity;
 use Iquesters\Foundation\Services\BusinessEntitySchemaGenerator;
 use Iquesters\Foundation\Services\FormSchemaGenerator;
 use Iquesters\Foundation\Services\TableSchemaGenerator;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\EntityTableName;
 use Iquesters\Foundation\System\Traits\Loggable;
 

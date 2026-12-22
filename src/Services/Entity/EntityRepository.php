@@ -2,12 +2,12 @@
 
 namespace Iquesters\Foundation\Services\Entity;
 
-use Iquesters\Foundation\Support\Author;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Query\DynamicEntityListQuery;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;

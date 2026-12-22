@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 
 /**
  * Everything the modules keep about one person, for a person who asks for their data and for
@@ -99,7 +100,7 @@ final class PersonalData
     /** @return array<int, array<string, string>> parent id => key => value */
     private function metas(string $table, array $ids): array
     {
-        $metaTable = app(\Iquesters\Foundation\Services\Entity\EntitySchemaResolver::class)->metaTable($table);
+        $metaTable = app(EntitySchemaResolver::class)->metaTable($table);
         if (! $metaTable || ! $ids) {
             return [];
         }

@@ -2,8 +2,6 @@
 
 namespace Iquesters\Foundation;
 
-use Illuminate\Support\Facades\Queue;
-use Iquesters\Foundation\Support\Deploying;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -13,6 +11,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Activity\ActivityLog;
@@ -36,6 +35,7 @@ use Iquesters\Foundation\Support\AccountLifecycle;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
 use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationTypes;
+use Iquesters\Foundation\Support\Deploying;
 use Iquesters\Foundation\Support\LocalTime;
 use Iquesters\Foundation\Support\LogProcessor;
 use Iquesters\Foundation\Support\MasterList;

@@ -7,9 +7,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Foundation\Support\LogLevel;
 use Iquesters\Foundation\Support\LogMask;
 use Iquesters\Foundation\Support\LogProcessor;
 use Iquesters\Foundation\Tests\TestCase;
+use Monolog\Handler\StreamHandler;
+use Monolog\Level;
 
 /** What every log line gets, also those the modules don't write themselves. */
 class LogProcessorTest extends TestCase
@@ -114,14 +117,14 @@ class LogProcessorTest extends TestCase
 
     public function test_the_log_level_setting_leaves_an_errors_only_file_alone(): void
     {
-        $all = new \Monolog\Handler\StreamHandler('php://memory', \Monolog\Level::Info);
-        $errors = new \Monolog\Handler\StreamHandler('php://memory', \Monolog\Level::Error);
-        \Illuminate\Support\Facades\Log::getLogger()->setHandlers([$all, $errors]);
-        $apply = new \ReflectionMethod(\Iquesters\Foundation\Support\LogLevel::class, 'applyToLogFile');
+        $all = new StreamHandler('php://memory', Level::Info);
+        $errors = new StreamHandler('php://memory', Level::Error);
+        Log::getLogger()->setHandlers([$all, $errors]);
+        $apply = new \ReflectionMethod(LogLevel::class, 'applyToLogFile');
 
         $apply->invoke(null, 'debug');
-        $this->assertSame([\Monolog\Level::Debug, \Monolog\Level::Error], [$all->getLevel(), $errors->getLevel()]);
+        $this->assertSame([Level::Debug, Level::Error], [$all->getLevel(), $errors->getLevel()]);
         $apply->invoke(null, null);
-        $this->assertSame([\Monolog\Level::Info, \Monolog\Level::Error], [$all->getLevel(), $errors->getLevel()]);
+        $this->assertSame([Level::Info, Level::Error], [$all->getLevel(), $errors->getLevel()]);
     }
 }
