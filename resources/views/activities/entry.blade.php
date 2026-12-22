@@ -3,7 +3,7 @@
     <div>
         <h2 class="h6 mb-1">{{ $entry['text'] }}</h2>
         <div class="small text-body-secondary">
-            {{ $activity->user?->name ?? 'System' }}{{ $activity->user ? " ({$role})" : '' }} · {{ \Iquesters\Foundation\Support\LocalTime::show($activity->created_at) }}
+            {{ \Iquesters\Foundation\Support\Author::name((int) $activity->user_id, $activity->user?->name) }}{{ $activity->user ? " ({$role})" : '' }} · {{ \Iquesters\Foundation\Support\LocalTime::show($activity->created_at) }}
         </div>
     </div>
 

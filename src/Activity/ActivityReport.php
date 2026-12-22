@@ -11,6 +11,7 @@ use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Reporting\Report;
 use Iquesters\Foundation\Reporting\ReportScope;
 use Iquesters\Foundation\Security\TenantAuthorization;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\EntityDefinitions;
 
 /**
@@ -99,7 +100,7 @@ class ActivityReport extends Report
     {
         return array_filter([
             'date' => ['label' => 'When', 'type' => 'datetime', 'sql' => 'activities.created_at'],
-            'who' => ['label' => 'Who', 'type' => 'text', 'sql' => "COALESCE(users.name, 'System')", 'search' => true],
+            'who' => ['label' => 'Who', 'type' => 'text', 'sql' => "COALESCE(users.name, CASE WHEN COALESCE(activities.user_id, 0) = 0 THEN '".Author::SYSTEM_NAME."' ELSE '".Author::ANONYMOUS_NAME."' END)", 'search' => true],
             'role' => ['label' => 'As', 'type' => 'status', 'sql' => 'activities.role', 'options' => $this->plain(self::ROLES)],
             'action' => ['label' => 'What', 'type' => 'status', 'sql' => 'activities.action', 'options' => $this->plain(ActivityLog::texts())],
             'record' => ['label' => 'Record', 'type' => 'status', 'sql' => 'activities.record_type', 'options' => $this->plain(array_map(fn ($d) => $d['label'], EntityDefinitions::all()))],

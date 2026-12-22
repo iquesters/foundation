@@ -74,7 +74,8 @@ final class SchemaHardening
     /**
      * created_by / updated_by as every module keeps them (Support\Author): a user's id, 0 for the
      * system, empty for "not recorded". No foreign key (there is no user 0) and no default.
-     * Empty ones (they meant the system before) and ids of users that no longer exist become 0.
+     * Empty ones become 0: they meant the system before. The id of someone who is no longer there
+     * stays: they are shown as Anonymous, not as the system.
      */
     public static function authors(string $table): void
     {
@@ -95,11 +96,8 @@ final class SchemaHardening
             });
         }
 
-        $users = Schema::hasTable('users');
         foreach ($columns as $column) {
-            $rows = DB::table($table)->where(fn ($q) => $q->whereNull($column)
-                ->when($users, fn ($q) => $q->orWhere(fn ($q) => $q->where($column, '<>', 0)->whereNotIn($column, DB::table('users')->select('id')))))
-                ->update([$column => 0]);
+            $rows = DB::table($table)->whereNull($column)->update([$column => 0]);
             if ($rows > 0) {
                 self::logInfo("{$table}.{$column}: the system (0) where nobody was named", ['rows' => $rows]);
             }

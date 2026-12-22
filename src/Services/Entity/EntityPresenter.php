@@ -102,11 +102,7 @@ class EntityPresenter
         $keepsAuthors = property_exists($record, 'created_by') || property_exists($record, 'updated_by');
 
         return [
-            'user_name' => match (true) {
-                $userId === null => $keepsAuthors ? Author::UNKNOWN_NAME : null,
-                (int) $userId === Author::SYSTEM => Author::SYSTEM_NAME,
-                default => $userNames[$userId] ?? null,
-            },
+            'user_name' => $keepsAuthors ? Author::name($userId, $userNames[$userId ?? 0] ?? null) : null,
             'display_datetime' => DateTimeHelper::displayDateTime($timestamp),
         ];
     }

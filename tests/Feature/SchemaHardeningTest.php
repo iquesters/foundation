@@ -56,11 +56,10 @@ class SchemaHardeningTest extends TestCase
         $this->assertSame(2, DB::table('demo_metas')->count());
         $this->assertSame('new', DB::table('demo_metas')->where('ref_parent', 1)->value('meta_value'));
 
-        // 0 stays, ids of nobody become 0; real ids are kept.
+        // 0 stays, and so does every id, also of someone no longer there.
         $row = DB::table('demo_metas')->where('ref_parent', 1)->first();
         $this->assertSame($user->id, (int) $row->created_by);
-        $this->assertSame(0, (int) $row->updated_by);
-        $this->assertNotNull($row->updated_by);
+        $this->assertSame(999999, (int) $row->updated_by);
         $this->assertEquals(0, DB::table('demo_metas')->where('ref_parent', 2)->value('created_by'));
 
         // Long values now fit.
@@ -149,5 +148,15 @@ class SchemaHardeningTest extends TestCase
 
         SchemaHardening::authorsBack('demo_metas');
         $this->assertNull(DB::table('demo_metas')->where('ref_parent', 1)->value('created_by'));
+    }
+
+    public function test_someone_who_is_no_longer_there_does_not_become_the_system(): void
+    {
+        DB::table('demo_metas')->insert(['ref_parent' => 1, 'meta_key' => 'k', 'meta_value' => 'v', 'created_by' => 999999]);
+
+        SchemaHardening::authors('demo_metas');
+        $this->assertEquals(999999, DB::table('demo_metas')->value('created_by'));
+        SchemaHardening::authorsBack('demo_metas');
+        $this->assertEquals(999999, DB::table('demo_metas')->value('created_by'));
     }
 }

@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
  *   0             the system: a seeder, a job, a visitor who isn't signed in, an online payment
  *   empty         our code forgot to say who: a mistake to fix
  *
+ * The id of someone whose account is no longer in the database stays as it is: shown as Anonymous.
+ *
  * Models get 0 by themselves when nobody is signed in. Someone is signed in but the system does
  * it (their page finds an unpaid booking out of time): the code writes Author::SYSTEM itself.
  * Rows written without a model (DB::table) always say it: + Author::system(). So do seeders and
@@ -29,6 +31,9 @@ final class Author
     /** Shown for 0. */
     public const SYSTEM_NAME = 'System';
 
+    /** Shown for a person who is no longer in the database. */
+    public const ANONYMOUS_NAME = 'Anonymous';
+
     /** Shown for an empty one. */
     public const UNKNOWN_NAME = 'Not recorded';
 
@@ -36,6 +41,16 @@ final class Author
     public static function current(): int
     {
         return (int) (auth()->id() ?? self::SYSTEM);
+    }
+
+    /** The name to show for an id: the person's, or what is known without one. */
+    public static function name(int|string|null $id, ?string $name): string
+    {
+        return $name ?? match (true) {
+            $id === null => self::UNKNOWN_NAME,
+            (int) $id === self::SYSTEM => self::SYSTEM_NAME,
+            default => self::ANONYMOUS_NAME,
+        };
     }
 
     /** @return array{created_by: int, updated_by: int} for a row the system writes */

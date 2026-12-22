@@ -3,6 +3,7 @@
 namespace Iquesters\Foundation\Tests\Feature;
 
 use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Activity\ActivityReport;
 use Iquesters\Foundation\Http\Controllers\ActivityController;
 use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Reporting\ReportScope;
@@ -65,5 +66,18 @@ class ActivityHistoryTest extends TestCase
             $this->assertDatabaseHas('activity_metas', ['ref_parent' => $entry->id, 'meta_key' => 'note', 'created_by' => $by, 'updated_by' => $by]);
         }
         $this->assertSame(2, Activity::query()->where('record_uid', 'order-1')->count());
+    }
+
+    public function test_someone_who_is_no_longer_in_the_database_is_anonymous_not_the_system(): void
+    {
+        $super = $this->makeUser('super-admin');
+        $gone = ActivityLog::record('demo.order_noted', ['orders', 'order-2'], userId: Author::SYSTEM);
+        $who = fn () => app(ActivityReport::class)->query(ReportScope::for($super))->where('activities.id', $gone->id)
+            ->selectRaw(app(ActivityReport::class)->columns(ReportScope::for($super))['who']['sql'].' AS who')->value('who');
+        $this->assertSame('System', $who());
+
+        Activity::query()->whereKey($gone->id)->update(['user_id' => 999999]);
+        $this->assertSame('Anonymous', $who());
+        $this->actingAs($super)->get('/activities/of/orders/order-2')->assertOk()->assertSee('Anonymous')->assertDontSee('System ·', false);
     }
 }
