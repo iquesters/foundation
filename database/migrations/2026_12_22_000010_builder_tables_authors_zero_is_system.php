@@ -7,8 +7,8 @@ use Iquesters\Foundation\Database\SchemaHardening;
 use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 
 /**
- * The tables made in the entity builder, and their metas: an earlier version gave created_by and
- * updated_by a foreign key to users, where 0 (the system, Support\Author) can't be saved.
+ * The tables made in the entity builder, and their metas: an earlier version gave created_by,
+ * updated_by and deleted_by a foreign key to users, where 0 (the system, Support\Author) can't be saved.
  */
 return new class extends Migration
 {

@@ -122,10 +122,13 @@ final class SchemaHardening
         self::authors($table);
     }
 
-    /** Drops the foreign keys these columns had to users (the columns stay as they are). */
+    /**
+     * Drops the foreign keys these columns had to users (the columns stay as they are; an empty
+     * deleted_by means "not deleted", so authors() leaves it empty).
+     */
     public static function dropAuditForeignKeys(string $table): void
     {
-        foreach (['created_by', 'updated_by'] as $column) {
+        foreach (['created_by', 'updated_by', 'deleted_by'] as $column) {
             if (Schema::hasTable($table) && self::hasForeignKey($table, "{$table}_{$column}_foreign")) {
                 Schema::table($table, fn (Blueprint $t) => $t->dropForeign([$column]));
             }

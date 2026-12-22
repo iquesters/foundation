@@ -76,6 +76,7 @@ class SchemaHardeningTest extends TestCase
                 $t->id();
                 $t->foreignId('created_by')->nullable()->constrained('users');
                 $t->foreignId('updated_by')->nullable()->constrained('users');
+                $t->foreignId('deleted_by')->nullable()->constrained('users');
             });
         }
         try {
@@ -91,7 +92,8 @@ class SchemaHardeningTest extends TestCase
                 $this->assertSame([], Schema::getForeignKeys('demo_built_metas'));
                 $this->assertSame([0, $user->id], DB::table('demo_built')->orderBy('id')->pluck('created_by')->map(fn ($id) => (int) $id)->all());
             }
-            DB::table('demo_built')->insert(['created_by' => 0, 'updated_by' => 0]);
+            $this->assertSame(2, DB::table('demo_built')->whereNull('deleted_by')->count(), 'not deleted stays empty');
+            DB::table('demo_built')->insert(['created_by' => 0, 'updated_by' => 0, 'deleted_by' => 0]);
 
             $migration->down();
             $this->assertSame([null, $user->id, null], DB::table('demo_built')->orderBy('id')->pluck('created_by')->map(fn ($id) => $id === null ? null : (int) $id)->all());
