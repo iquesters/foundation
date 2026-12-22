@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (22 Dec): updating the database
+- **`SchemaHardening::addColumns()`** adds only the columns a table doesn't have yet, so a migration can run again after it stopped halfway. `Testing\StopsMigrations` tests that.
+
 ### Fixed (22 Dec): after the review
 - **The entity APIs keep their own filters** (`?status[neq]=deleted`, `?status[in]=a,b`): `IgnoreListsInFilters` dropped them.
 - **Tables made in the entity builder by an earlier version** lose the foreign key of `created_by` and `updated_by` to users, so 0 (the system) can be saved there.

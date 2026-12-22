@@ -42,6 +42,23 @@ final class SchemaHardening
     }
 
     /** Widen a column to LONGTEXT (values over 255 chars were being truncated). */
+    /**
+     * Adds the columns of $define the table doesn't have yet: a migration that stopped halfway can
+     * run again. Columns only; an index in a step of its own (Schema::hasIndex).
+     */
+    public static function addColumns(string $table, \Closure $define): void
+    {
+        $have = Schema::getColumnListing($table);
+        Schema::table($table, function (Blueprint $t) use ($define, $have) {
+            $define($t);
+            foreach ($t->getColumns() as $column) {
+                if (in_array($column->get('name'), $have, true)) {
+                    $t->removeColumn($column->get('name'));
+                }
+            }
+        });
+    }
+
     public static function longText(string $table, string $column, bool $nullable = false): void
     {
         if (! Schema::hasColumn($table, $column)) {
