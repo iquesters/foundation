@@ -46,9 +46,11 @@ class AuthorTest extends TestCase
         $first = $model->newQuery()->create()->fresh();
         $this->assertNull($first->created_by);
         $this->assertSame('0', (string) $first->updated_by);
+        $this->assertSame(['created_by' => null, 'updated_by' => 0], Author::systemFor('tied_notes'));
 
         SchemaHardening::authors('tied_notes');
         $this->assertSame('0', (string) $model->newQuery()->create()->fresh()->created_by);
+        $this->assertSame(Author::system(), Author::systemFor('tied_notes'));
     }
 
     public function test_a_forgotten_author_stays_empty_and_the_system_says_so_itself(): void

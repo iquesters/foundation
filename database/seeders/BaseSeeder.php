@@ -419,8 +419,7 @@ abstract class BaseSeeder extends Seeder
                     'description' => $schemaDef['description'] ?? null,
                     'schema' => json_encode($schemaDef['schema'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'status' => 'active',
-                    'created_by' => Author::SYSTEM,
-                    'updated_by' => Author::SYSTEM,
+                    ...Author::systemFor('table_schemas'),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
