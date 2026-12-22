@@ -7,36 +7,27 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Putting a new version live without breaking what is in the middle of something.
- * The deploy script runs deploy:pause, waits until deploy:remaining says nothing is left,
- * switches the version, then runs deploy:resume. There is no fixed waiting time: a module
- * says what must finish and counts what is still going on.
+ * Putting a new version live. In a normal release nobody waits: the new version starts beside the
+ * old one, which gets a minute to finish the requests it is answering (a call to another service
+ * takes seconds). What is saved here is saved whole or not at all; what another service did, we
+ * ask it about afterwards (payment:sync-online).
  *
- *   Deploying::finishFirst('payment', 'online payments', fn (): int => ...);   // provider boot()
- *       ...for what goes on over several pages, e.g. someone at the payment window;
+ * Only while the database changes in a way the old version can't work with (deploy.sh
+ * --planned-pause) it is on(): from deploy:pause to deploy:resume. New payers wait in line, queued
+ * jobs stay in the queue, and deadlines are read against clock(), which stands still.
+ *
+ *   Deploying::whenOver('payment', fn (int $seconds) => ...);  // provider boot(): move deadlines by the pause
  *   Deploying::work('member imports', fn () => ...);
- *       ...around work in one go that must not be cut off (an import, a merge, sending a message):
- *       it counts until it is done or its process has really ended;
- *   Deploying::whenOver('payment', fn (int $seconds) => ...);  // e.g. move deadlines by the wait
- *
- * While on(): what is going on goes on, someone new waits in line, queued jobs stay in the queue
- * (the worker takes none), and deadlines are read against clock(), which stands still.
+ *       ...around long work in one go. Nothing waits for it: the deploy script says that it is
+ *       going on (deploy:remaining), so that you can choose a better moment.
  *
  * Kept in a file of the storage folder: every process of the server sees it, also while the
  * database changes. (Several servers need a shared storage folder.)
  */
 final class Deploying
 {
-    /** @var array<string, array{0: string, 1: Closure(): int}> */
-    private static array $work = [];
-
     /** @var array<string, Closure(int): void> */
     private static array $over = [];
-
-    public static function finishFirst(string $key, string $label, Closure $count): void
-    {
-        self::$work[$key] = [$label, $count];
-    }
 
     public static function whenOver(string $key, Closure $then): void
     {
@@ -75,8 +66,8 @@ final class Deploying
     }
 
     /**
-     * Work that must not be cut off. A lock on a small file says it is going on: the system frees
-     * it when the process ends in any way, so a crash can't keep a deploy waiting.
+     * Long work worth telling before a deploy. A lock on a small file says it is going on: the
+     * system frees it when the process ends in any way.
      *
      * @template T
      *
@@ -106,7 +97,7 @@ final class Deploying
     }
 
     /** @return array<string, int> label => how many of work() are going on */
-    private static function working(): array
+    public static function remaining(): array
     {
         $going = [];
         foreach (glob(self::folder().'/*.lock') ?: [] as $path) {
@@ -130,19 +121,6 @@ final class Deploying
         }
 
         return $going;
-    }
-
-    /** @return array<string, int> label => how many are still going on (only those above 0) */
-    public static function remaining(): array
-    {
-        $remaining = self::working();
-        foreach (self::$work as [$label, $count]) {
-            if (($left = $count()) > 0) {
-                $remaining[$label] = ($remaining[$label] ?? 0) + $left;
-            }
-        }
-
-        return $remaining;
     }
 
     /** @return int|null how long it was on, in seconds; null when it wasn't */

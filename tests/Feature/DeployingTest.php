@@ -14,17 +14,14 @@ class DeployingTest extends TestCase
     protected function tearDown(): void
     {
         @unlink(storage_path('app/deploying'));
-        Deploying::finishFirst('test', 'test payments', fn () => 0);
         Deploying::whenOver('test', fn () => null);
         parent::tearDown();
     }
 
-    public function test_a_new_version_waits_for_what_is_going_on_and_time_stands_still(): void
+    public function test_deadlines_stand_still_while_the_database_changes(): void
     {
         $this->freezeSecond();
-        $going = 2;
         $moved = null;
-        Deploying::finishFirst('test', 'test payments', function () use (&$going) { return $going; });
         Deploying::whenOver('test', function (int $seconds) use (&$moved) { $moved = $seconds; });
         $started = now();
 
@@ -34,9 +31,6 @@ class DeployingTest extends TestCase
 
         $this->assertTrue(Deploying::on());
         $this->assertTrue(Deploying::clock()->eq($started));
-        $this->assertSame('waiting 2 test payments', $this->remaining());
-        $going = 0;
-        $this->assertSame('none', $this->remaining());
 
         $this->artisan('deploy:resume')->assertSuccessful();
         $this->assertSame(90, $moved);
@@ -61,11 +55,11 @@ class DeployingTest extends TestCase
         }
     }
 
-    public function test_work_that_must_not_be_cut_off_counts_until_it_is_done_or_its_process_ended(): void
+    public function test_long_work_is_told_until_it_is_done_or_its_process_ended(): void
     {
         $answer = Deploying::work('member imports', function () {
-            $this->assertSame('waiting 1 member imports', $this->remaining());
-            Deploying::work('member imports', fn () => $this->assertSame('waiting 2 member imports', $this->remaining()));
+            $this->assertSame('running 1 member imports', $this->remaining());
+            Deploying::work('member imports', fn () => $this->assertSame('running 2 member imports', $this->remaining()));
 
             return 'done';
         });
@@ -78,12 +72,12 @@ class DeployingTest extends TestCase
         }
         $this->assertSame('none', $this->remaining());
 
-        // Another process, ended in the middle: its lock is gone, so nothing waits for it.
+        // Another process, ended in the middle: its lock is gone, so it isn't told any more.
         $code = 'require '.var_export(dirname(__DIR__, 2).'/vendor/autoload.php', true).'; $app = new Illuminate\Foundation\Application(sys_get_temp_dir()); $app->useStoragePath('.var_export(storage_path(), true).'); Iquesters\Foundation\Support\Deploying::work("member imports", function () { echo "going"; sleep(20); });';
         $process = new Process([PHP_BINARY, '-r', $code]);
         $process->start();
         $process->waitUntil(fn ($type, $output) => str_contains($output, 'going'));
-        $this->assertSame('waiting 1 member imports', $this->remaining());
+        $this->assertSame('running 1 member imports', $this->remaining());
         $process->stop(0);
         $this->assertSame('none', $this->remaining());
         array_map('unlink', glob(storage_path('app/working').'/*.lock') ?: []);

@@ -6,10 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Added (22 Dec): a new version cuts nothing off
-- **`Deploying::work('label', fn)`** around work that must not be cut off: the deploy waits until it is done (or its process has ended). While a new version goes live, queued jobs stay in the queue.
+- **`Deploying::work('label', fn)`** around long work in one go (an import, a merge): `deploy:remaining` says that it is going on, so the deploy can warn. Nothing waits for it: it is saved whole or not at all.
 
 ### Added (22 Dec): a new version doesn't break a payment
-- **`deploy:pause`, `deploy:remaining`, `deploy:resume`** (`Support\Deploying`): the deploy waits until what is going on has finished, with no fixed time. A module says what must finish (`Deploying::finishFirst`) and what to do afterwards (`whenOver`); deadlines read against `Deploying::clock()` stand still meanwhile.
+- **`deploy:pause`, `deploy:resume`** (`Support\Deploying`), only while the database changes in a way the old version can't work with: new payers wait in line, queued jobs stay in the queue, deadlines read against `Deploying::clock()` stand still and are moved afterwards (`whenOver`). A normal release pauses nothing.
 
 ### Fixed (22 Dec): lists
 - **An address with a list where a filter is text (`?search[]=x`; also `q`, `status`, `sort`) no longer stops the page with an error**, in every module (`Http\Middleware\IgnoreListsInFilters`): it is ignored.
