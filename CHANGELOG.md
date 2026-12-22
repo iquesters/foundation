@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (22 Dec): after the review
+- **The entity APIs keep their own filters** (`?status[neq]=deleted`, `?status[in]=a,b`): `IgnoreListsInFilters` dropped them.
+- **Tables made in the entity builder by an earlier version** lose the foreign key of `created_by` and `updated_by` to users, so 0 (the system) can be saved there.
+- **The activity report holds everything for a super-admin** with no organisation chosen.
+- The entity pages show an unpublished entity's table name again.
+
 ### Added (22 Dec): a new version cuts nothing off
 - **`Deploying::work('label', fn)`** around long work in one go (an import, a merge): `deploy:remaining` says that it is going on, so the deploy can warn. Nothing waits for it: it is saved whole or not at all.
 

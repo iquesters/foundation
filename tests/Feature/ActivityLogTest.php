@@ -101,7 +101,12 @@ class ActivityLogTest extends TestCase
             $this->assertFalse($report->visibleTo($this->makeUser()));
             $this->assertSame([$own->id], $report->query(ReportScope::for($admin))->pluck('activities.id')->all());
             $super = $this->makeUser('super-admin');
-            $this->assertContains($none->id, $report->query(ReportScope::for($super))->pluck('activities.id')->all());
+            // A super-admin: everything; one organisation chosen: its entries and those of none.
+            $seen = $report->query(ReportScope::for($super))->pluck('activities.id')->all();
+            $this->assertSame([], array_diff([$own->id, $other->id, $none->id], $seen));
+            $chosen = $report->query(new ReportScope([7], $super))->pluck('activities.id')->all();
+            $this->assertSame([], array_diff([$own->id, $none->id], $chosen));
+            $this->assertNotContains($other->id, $chosen);
 
             $this->actingAs($admin);
             $this->get(route('activities.show', $own->uid))->assertOk()->assertSee('Main gate')->assertDontSee('IP address')->assertDontSee('Device');

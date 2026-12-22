@@ -76,6 +76,10 @@ class ActivityReport extends Report
 
         // Entries of no organisation (a sign-in, a setting) are for the super-admin only.
         $all = self::seesAll($scope->user);
+        // A super-admin with no organisation chosen: everything.
+        if ($all && $scope->isEmpty()) {
+            return $query;
+        }
 
         return $query->where(fn ($q) => $q->whereIn('activities.organisation_id', $scope->organisationIds)
             ->when($all, fn ($q) => $q->orWhereNull('activities.organisation_id')));

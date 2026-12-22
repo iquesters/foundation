@@ -7,6 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Database\SchemaHardening;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Tests\TestCase;
 
 class SchemaHardeningTest extends TestCase
@@ -66,6 +67,38 @@ class SchemaHardeningTest extends TestCase
         // Unique index enforced.
         $this->expectException(QueryException::class);
         DB::table('demo_metas')->insert(['ref_parent' => 2, 'meta_key' => 'theme', 'meta_value' => 'dup']);
+    }
+
+    public function test_a_table_made_in_the_builder_earlier_takes_the_system_as_its_author(): void
+    {
+        foreach (['demo_built', 'demo_built_metas'] as $table) {
+            Schema::create($table, function (Blueprint $t) {
+                $t->id();
+                $t->foreignId('created_by')->nullable()->constrained('users');
+                $t->foreignId('updated_by')->nullable()->constrained('users');
+            });
+        }
+        try {
+            $user = $this->makeUser();
+            DB::table('demo_built')->insert([['created_by' => null, 'updated_by' => null], ['created_by' => $user->id, 'updated_by' => $user->id]]);
+            $entity = DB::table('entities')->insertGetId(['uid' => Uid::make(), 'entity_name' => 'Demo built', 'slug' => 'demo-built', 'status' => 'active']);
+            DB::table('entity_metas')->insert(['ref_parent' => $entity, 'meta_key' => 'published_table_name', 'meta_value' => 'demo_built', 'status' => 'active']);
+            $migration = require __DIR__.'/../../database/migrations/2026_12_22_000010_builder_tables_authors_zero_is_system.php';
+
+            foreach (range(1, 2) as $run) {
+                $migration->up();
+                $this->assertSame([], Schema::getForeignKeys('demo_built'));
+                $this->assertSame([], Schema::getForeignKeys('demo_built_metas'));
+                $this->assertSame([0, $user->id], DB::table('demo_built')->orderBy('id')->pluck('created_by')->map(fn ($id) => (int) $id)->all());
+            }
+            DB::table('demo_built')->insert(['created_by' => 0, 'updated_by' => 0]);
+
+            $migration->down();
+            $this->assertSame([null, $user->id, null], DB::table('demo_built')->orderBy('id')->pluck('created_by')->map(fn ($id) => $id === null ? null : (int) $id)->all());
+        } finally {
+            Schema::dropIfExists('demo_built_metas');
+            Schema::dropIfExists('demo_built');
+        }
     }
 
     public function test_authors_lose_their_foreign_key_and_the_database_never_fills_in_zero(): void

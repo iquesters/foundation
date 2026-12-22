@@ -132,6 +132,19 @@ class EntityApiTest extends TestCase
             ->assertJsonPath('response_schema.meta.pagination.total', 0);
     }
 
+    public function test_records_are_filtered_by_status_with_an_operator(): void
+    {
+        $this->actingAsAdmin();
+        // Only fields of the definition are filtered by.
+        DB::table('entities')->where('table_name', 'demo_items')->update(['fields' => json_encode(array_map(fn ($name) => ['name' => $name, 'type' => 'string', 'nullable' => false], ['name' => 'name', 'status' => 'status']))]);
+        DB::table('demo_items')->where('name', 'Item 1')->update(['status' => 'draft']);
+        $names = fn (string $filter) => array_column($this->getJson("/api/foundation/v1/entity/list/demo_items?length=100&{$filter}")->assertOk()->json('response_schema.data'), 'name');
+
+        $this->assertSame(['Item 1'], $names('status[in]=draft,other'));
+        $this->assertSame(['Item 1'], $names('status[neq]=active'));
+        $this->assertNotContains('Item 1', $names('status[neq]=draft'));
+    }
+
     public function test_search_combines_with_sort(): void
     {
         $this->actingAsAdmin();

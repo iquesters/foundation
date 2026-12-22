@@ -22,4 +22,20 @@ class IgnoreListsInFiltersTest extends TestCase
         $this->getJson('/some-list?search=asha&status=paid&sort=-name')->assertOk()
             ->assertExactJson(['search' => 'asha', 'status' => 'paid', 'sort' => '-name', 'days' => null]);
     }
+
+    public function test_the_entity_apis_keep_their_own_filters(): void
+    {
+        $seen = fn (Request $request) => ['query' => $request->query()];
+        foreach (['api/demo/v1/entity/list/{name}', 'api/demo/v1/business-entity/list/{name}', 'api/entity/list/{name}', 'some-page'] as $path) {
+            Route::get($path, $seen);
+        }
+
+        foreach (['/api/demo/v1/entity/list/users', '/api/demo/v1/business-entity/list/users', '/api/entity/list/users'] as $url) {
+            $this->getJson($url.'?status[neq]=deleted&q[like]=a')->assertExactJson(['query' => ['status' => ['neq' => 'deleted'], 'q' => ['like' => 'a']]]);
+            // Not a filter: a list, an unknown operator, a list inside, text search and sorting.
+            $this->getJson($url.'?status[]=x&q[abc]=x&search[eq]=x&sort[eq]=x')->assertExactJson(['query' => []]);
+            $this->getJson($url.'?status[in][]=x')->assertExactJson(['query' => []]);
+        }
+        $this->getJson('/some-page?status[neq]=deleted')->assertExactJson(['query' => []]);
+    }
 }
