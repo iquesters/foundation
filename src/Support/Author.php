@@ -1,0 +1,64 @@
+<?php
+
+namespace Iquesters\Foundation\Support;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Who made or last changed a row (created_by, updated_by), in every module:
+ *
+ *   a user's id   that person
+ *   0             the system: a seeder, a job, a visitor who isn't signed in, an online payment
+ *   empty         our code forgot to say who: a mistake to fix
+ *
+ * Models get 0 by themselves when nobody is signed in. Someone is signed in but the system does
+ * it (their page finds an unpaid booking out of time): the code writes Author::SYSTEM itself.
+ * Rows written without a model (DB::table) always say it: + Author::system(). So do seeders and
+ * what they call, also with a model: Laravel's DatabaseSeeder turns model events off.
+ *
+ * The columns are nullable with no default and no foreign key (Database\SchemaHardening::authors):
+ * the database never fills in 0, and there is no user 0.
+ */
+final class Author
+{
+    public const SYSTEM = 0;
+
+    /** Shown for 0. */
+    public const SYSTEM_NAME = 'System';
+
+    /** Shown for an empty one. */
+    public const UNKNOWN_NAME = 'Not recorded';
+
+    /** The person signed in, or the system. */
+    public static function current(): int
+    {
+        return (int) (auth()->id() ?? self::SYSTEM);
+    }
+
+    /** @return array{created_by: int, updated_by: int} for a row the system writes */
+    public static function system(): array
+    {
+        return ['created_by' => self::SYSTEM, 'updated_by' => self::SYSTEM];
+    }
+
+    /** Before a module's model is saved: 0 where nobody is signed in; otherwise as the code left it. */
+    public static function fill(Model $model): void
+    {
+        if (! str_starts_with($model::class, 'Iquesters\\')) {
+            return;
+        }
+        $missing = array_filter(['created_by', 'updated_by'], function (string $column) use ($model) {
+            if ($model->getAttribute($column) !== null || ! ($model->exists || in_array($column, $model->getFillable(), true))) {
+                return false;
+            }
+
+            // A row that is there already: only what this save itself emptied.
+            return ! $model->exists || $model->isDirty($column);
+        });
+        if ($missing && auth()->id() === null) {
+            foreach ($missing as $column) {
+                $model->setAttribute($column, self::SYSTEM);
+            }
+        }
+    }
+}

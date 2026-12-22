@@ -5,6 +5,7 @@ namespace Iquesters\Foundation\System\Http\Middleware;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Constants\HttpStatusCode;
 use Iquesters\Foundation\System\Http\ApiResponse;
@@ -14,6 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 class ResponseMiddleware
 {
     use Loggable;
+
+    /** A call that takes this long is written as a warning. */
+    private const SLOW_MS = 3000;
 
     /**
      * Handle an outgoing response.
@@ -27,20 +31,25 @@ class ResponseMiddleware
         $requestId = $request->header('X-Request-ID')
             ?? 'req_'.now()->timestamp.'_'.Str::random(6);
         $request->headers->set('X-Request-ID', $requestId);
+        // On every line of this request, so they can be found by the id the caller got back.
+        Context::add('request_id', $requestId);
 
         $response = $next($request);
 
         // Process response based on type and status
         $response = $this->processResponse($request, $response);
 
-        // One readable line per API call; details are logged at debug level.
-        $this->logInfo(sprintf(
-            '%s /%s -> %d (%d ms)',
-            $request->method(),
-            $request->path(),
-            $response->getStatusCode(),
-            (int) round((microtime(true) - $startedAt) * 1000)
-        ), ['request_id' => $requestId]);
+        // One readable line per API call. A call that went well is a detail (debug); refused
+        // ones (4xx) are info, and a failed (5xx) or slow one is a warning.
+        $status = $response->getStatusCode();
+        $ms = (int) round((microtime(true) - $startedAt) * 1000);
+        $line = sprintf('%s /%s -> %d (%d ms)', $request->method(), $request->path(), $status, $ms);
+        $context = ['request_id' => $requestId];
+        match (true) {
+            $status >= 500 || $ms >= self::SLOW_MS => $this->logWarning($line, $context),
+            $status >= 400 => $this->logInfo($line, $context),
+            default => $this->logDebug($line, $context),
+        };
 
         return $response;
     }
@@ -103,7 +112,7 @@ class ResponseMiddleware
      */
     protected function isApiRequest(Request $request): bool
     {
-        return $request->is('api/*') || $request->expectsJson();
+        return $request->is('api', 'api/*') || $request->expectsJson();
     }
 
     /**

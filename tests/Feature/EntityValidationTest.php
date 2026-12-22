@@ -53,10 +53,7 @@ class EntityValidationTest extends TestCase
             'fields' => json_encode($fields), 'meta_fields' => json_encode($metaFields),
             'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'members',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'members']);
 
         Sanctum::actingAs($this->makeUser('super-admin'));
     }

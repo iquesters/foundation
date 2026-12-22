@@ -6,21 +6,23 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class MasterDataController extends Controller
 {
+    use Loggable;
+
     // Display a listing of master data
     public function index()
     {
         try {
-            Log::info('Fetching all master data');
+            static::logDebug('Fetching all master data');
 
             $isSuperAdmin = Auth::user()->hasRole('super-admin');
             if (! $isSuperAdmin) {
-                Log::info('User is not a super admin', ['user_id' => Auth::user()->id]);
+                static::logWarning('User is not a super admin', ['user_id' => Auth::user()->id]);
 
                 return redirect()
                     ->back()
@@ -35,7 +37,7 @@ class MasterDataController extends Controller
                 })
                 ->get();
 
-            Log::debug('Master data fetched successfully', [
+            static::logDebug('Master data fetched successfully', [
                 'count' => $masterData->count(),
                 'is_super_admin' => $isSuperAdmin,
             ]);
@@ -47,7 +49,7 @@ class MasterDataController extends Controller
                 'childNodes' => null,
             ]);
         } catch (Exception $e) {
-            Log::error('Error fetching master data', [
+            static::logError('Error fetching master data', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
@@ -63,7 +65,7 @@ class MasterDataController extends Controller
         try {
             $isSuperAdmin = Auth::user()->hasRole('super-admin');
             if (! $isSuperAdmin) {
-                Log::info('User is not a super admin', ['user_id' => Auth::user()->id]);
+                static::logWarning('User is not a super admin', ['user_id' => Auth::user()->id]);
 
                 return redirect()
                     ->back()
@@ -81,7 +83,7 @@ class MasterDataController extends Controller
                 'childNodes' => $childNodes,
             ]);
         } catch (Exception $e) {
-            Log::error('Error showing master data details', ['error' => $e->getMessage()]);
+            static::logError('Error showing master data details', ['error' => $e->getMessage()]);
 
             return redirect()->route('master-data.index')->with('error', 'Error loading master data details');
         }
@@ -91,7 +93,7 @@ class MasterDataController extends Controller
     public function store(Request $request)
     {
         try {
-            Log::info('Starting master data creation process');
+            static::logDebug('Starting master data creation process');
             $user = Auth::user();
 
             $request->validate([
@@ -115,24 +117,24 @@ class MasterDataController extends Controller
                 'updated_by' => $user->id,
             ]);
 
-            Log::info('Master data created successfully', ['id' => $masterData->id]);
+            static::logInfo('Master data created successfully', ['id' => $masterData->id]);
 
             // Add meta data
             if ($request->meta_keys && $request->meta_values) {
-                Log::debug('Adding meta data to master data', ['meta_keys' => $request->meta_keys, 'meta_values' => $request->meta_values]);
+                static::logDebug('Adding meta data to master data', ['meta_keys' => $request->meta_keys, 'meta_values' => $request->meta_values]);
                 foreach ($request->meta_keys as $index => $key) {
                     if (! empty($key)) {
-                        Log::debug('Setting meta value', ['key' => $key, 'value' => $request->meta_values[$index]]);
+                        static::logDebug('Setting meta value', ['key' => $key, 'value' => $request->meta_values[$index]]);
                         $masterData->setMetaValue($key, $request->meta_values[$index], $user->id);
                     }
                 }
             }
 
-            Log::info('Master data creation process completed successfully');
+            static::logDebug('Master data creation process completed successfully');
 
             return redirect()->back()->with('success', 'Master data created successfully.');
         } catch (Exception $e) {
-            Log::error('Error creating master data', ['error' => $e->getMessage()]);
+            static::logError('Error creating master data', ['error' => $e->getMessage()]);
 
             return redirect()->back()->with('error', 'An error occurred while creating master data.');
         }
@@ -142,7 +144,7 @@ class MasterDataController extends Controller
     public function update(Request $request, MasterData $master_datum)
     {
         try {
-            Log::info('Starting master data update process', ['id' => $master_datum->id]);
+            static::logDebug('Starting master data update process', ['id' => $master_datum->id]);
             $user = Auth::user();
 
             $request->validate([
@@ -164,27 +166,27 @@ class MasterDataController extends Controller
                 'updated_by' => $user->id,
             ]);
 
-            Log::info('Master data updated successfully', ['id' => $master_data->id]);
+            static::logInfo('Master data updated successfully', ['id' => $master_data->id]);
 
             // Delete existing metas and add new ones
             // $master_data->metas()->delete();
-            Log::debug('Existing meta data deleted', ['id' => $master_data->id]);
+            static::logDebug('Existing meta data deleted', ['id' => $master_data->id]);
 
             if ($request->meta_keys && $request->meta_values) {
-                Log::debug('Adding new meta data to master data', ['meta_keys' => $request->meta_keys, 'meta_values' => $request->meta_values]);
+                static::logDebug('Adding new meta data to master data', ['meta_keys' => $request->meta_keys, 'meta_values' => $request->meta_values]);
                 foreach ($request->meta_keys as $index => $key) {
                     if (! empty($key)) {
-                        Log::debug('Setting meta value', ['key' => $key, 'value' => $request->meta_values[$index]]);
+                        static::logDebug('Setting meta value', ['key' => $key, 'value' => $request->meta_values[$index]]);
                         $master_data->setMetaValue($key, $request->meta_values[$index], $user->id);
                     }
                 }
             }
 
-            Log::info('Master data update process completed successfully', ['id' => $master_data->id]);
+            static::logDebug('Master data update process completed successfully', ['id' => $master_data->id]);
 
             return redirect()->back()->with('success', 'Master data updated successfully.');
         } catch (Exception $e) {
-            Log::error('Error updating master data', ['error' => $e->getMessage()]);
+            static::logError('Error updating master data', ['error' => $e->getMessage()]);
 
             return redirect()->back()->with('error', 'An error occurred while updating master data.');
         }
@@ -194,7 +196,7 @@ class MasterDataController extends Controller
     public function destroy(Request $request, MasterData $master_datum)
     {
         try {
-            Log::info('Starting master data deletion process', [
+            static::logDebug('Starting master data deletion process', [
                 'id' => $master_datum->id,
                 'master_datum' => $master_datum->toArray(),
             ]);
@@ -210,13 +212,13 @@ class MasterDataController extends Controller
                 'updated_by' => Auth::id(),
             ]);
 
-            Log::info('Master data deleted successfully', ['id' => $masterData->id]);
+            static::logInfo('Master data deleted successfully', ['id' => $masterData->id]);
 
             return redirect()
                 ->back()
                 ->with('success', 'Master data deleted successfully.');
         } catch (Exception $e) {
-            Log::error('Error deleting master data', [
+            static::logError('Error deleting master data', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);

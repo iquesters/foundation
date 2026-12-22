@@ -44,6 +44,11 @@ final class EntityPermission
             return false;
         }
 
+        // A module's own records (orders, registrations…): changed only by its own code, with its rules.
+        if ($action !== 'view' && ! EntityDefinitions::writable($table)) {
+            return false;
+        }
+
         // Generic repository writes bypass Eloquent's shared password/revocation
         // unit of work. User mutations must use the dedicated account/admin routes.
         if (strtolower($table) === 'users' && $action !== 'view') {

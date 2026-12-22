@@ -64,11 +64,11 @@ class EntityController extends Controller
     public function index()
     {
         try {
-            static::logInfo('Fetching all entity');
+            static::logDebug('Fetching all entity');
 
             $entities = Entity::with('metas')
                 ->get();
-            static::logInfo('Displaying entities', ['entities' => $entities->toArray()]);
+            static::logDebug('Displaying entities', ['entities' => $entities->toArray()]);
 
             return view('foundation::entity.index', [
                 'entities' => $entities,
@@ -88,7 +88,7 @@ class EntityController extends Controller
     public function create()
     {
         try {
-            static::logInfo('Creating new entity');
+            static::logDebug('Creating new entity');
             $modules = Module::where('status', 'active')->get();
 
             return view('foundation::entity.create-edit', [
@@ -111,7 +111,7 @@ class EntityController extends Controller
     public function edit($uid)
     {
         try {
-            static::logInfo('Editing entity', ['uid' => $uid]);
+            static::logDebug('Editing entity', ['uid' => $uid]);
 
             $entity = Entity::where('uid', $uid)->firstOrFail();
             $modules = Module::where('status', 'active')->get();
@@ -160,12 +160,12 @@ class EntityController extends Controller
             $entity->desc = $validated['desc'] ?? null;
             $entity->fields = $allFields;
             $entity->meta_fields = $metaFieldsData;
+            $entity->table_name = $tableName;
             $entity->status = 'active';
             $entity->created_by = auth()->id();
             $entity->save();
 
             // Save metadata and generate schemas
-            $this->schemas->setMeta($entity, 'table_name', $tableName);
             ['form_schema_uid' => $formSchemaUid, 'table_schema_uid' => $tableSchemaUid] = $this->schemas->sync($entity, $processedCustomFields, $metaFieldsData);
 
             static::logInfo('Entity created with schemas', [
@@ -221,7 +221,7 @@ class EntityController extends Controller
             // ❗ Table name MUST NOT change after publish
             if (! $isPublished) {
                 $tableName = EntityTableName::fromEntityName($validated['entity_name']);
-                $this->schemas->setMeta($entity, 'table_name', $tableName);
+                $entity->table_name = $tableName;
             }
 
             // Update entity
@@ -440,6 +440,8 @@ class EntityController extends Controller
                     'unique' => (bool) ($field['unique'] ?? false),
                     'options' => is_array($field['options'] ?? null) ? $field['options'] : null,
                     'min' => isset($field['min']) && is_numeric($field['min']) ? $field['min'] + 0 : null,
+                    // About a person: masked in the activity log, in their data export (EntityDefinitions).
+                    'personal' => (bool) ($field['personal'] ?? false),
                     'max' => isset($field['max']) && is_numeric($field['max']) ? $field['max'] + 0 : null,
                 ];
             }
@@ -640,16 +642,13 @@ class EntityController extends Controller
                     ->with('error', 'Only active entities can be published. Current status: '.$entity->status);
             }
 
-            // Get table name from entity meta
-            $tableMeta = $entity->metas()->where('meta_key', 'table_name')->first();
+            $baseTableName = (string) $entity->table_name;
 
-            if (! $tableMeta) {
+            if ($baseTableName === '') {
                 return redirect()
                     ->back()
-                    ->with('error', 'Table name not found in entity meta.');
+                    ->with('error', 'This entity has no table name.');
             }
-
-            $baseTableName = $tableMeta->meta_value;
 
             // Pluralize table name if not already plural
             $tableName = EntityTableName::plural($baseTableName);
@@ -695,9 +694,9 @@ class EntityController extends Controller
                 $table->longText('meta_value')->nullable();
                 $table->string('status')->default('unknown');
 
-                $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-                $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
-                $table->foreignId('deleted_by')->nullable()->constrained('users')->nullOnDelete();
+                $table->unsignedBigInteger('created_by')->nullable();
+                $table->unsignedBigInteger('updated_by')->nullable();
+                $table->unsignedBigInteger('deleted_by')->nullable();
 
                 // DB-level timestamps (AUTO)
                 $table->timestamp('created_at')->useCurrent();
@@ -840,8 +839,8 @@ class EntityController extends Controller
                 if ($name === 'id') {
                     $column = $table->id();
                 } elseif (in_array($name, ['created_by', 'updated_by', 'deleted_by'], true)) {
-                    // Nullable FK to users (no fake "0" user).
-                    return $table->foreignId($name)->nullable()->constrained('users')->nullOnDelete();
+                    // A user's id, 0 for the system, empty when not recorded (Support\Author): no foreign key.
+                    return $table->unsignedBigInteger($name)->nullable();
                 } else {
                     $column = $table->bigInteger($name);
                 }

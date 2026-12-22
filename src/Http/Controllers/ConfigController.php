@@ -4,8 +4,10 @@ namespace Iquesters\Foundation\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Support\BaseConf;
 use Iquesters\Foundation\Support\ConfProvider;
@@ -96,6 +98,8 @@ class ConfigController extends Controller
             return redirect()->back()->withErrors($messages)->withInput();
         }
 
+        // Which settings, never their values: some are secrets.
+        ActivityLog::record('foundation.settings_changed', $module, ['module' => $module->name, 'settings' => array_keys(Arr::dot($changes))]);
         static::logInfo('Module settings updated', ['module' => $module->name, 'user_id' => auth()->id()]);
 
         return redirect()->back()->with('success', 'Settings saved.');

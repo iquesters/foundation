@@ -4,13 +4,15 @@ namespace Iquesters\Foundation\Security;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /** Transitional policy shared by integration/channel route guards.
  * No role provisioning or global-admin inference. Track C owns additive DDL.
  */
 class TenantAuthorization
 {
+    use Loggable;
+
     private function accountMayProceed($user): bool
     {
         return $user && (! config('foundation.account_state_enforcement_enabled', false)
@@ -40,7 +42,7 @@ class TenantAuthorization
                 ->where('r.guard_name', 'web')->where('r.name', 'admin')->where('o.status', 'active')
                 ->pluck('a.organisation_id')->unique()->all();
         } catch (QueryException $e) {
-            Log::error('tenant_authorization.unavailable', ['error_type' => get_class($e)]);
+            static::logError('tenant_authorization.unavailable', ['error_type' => get_class($e)]);
             abort(503, 'Authorization is temporarily unavailable.');
         }
     }
@@ -68,7 +70,7 @@ class TenantAuthorization
     public function requireOrganisation($user, $organisationId): void
     {
         if (! in_array((int) $organisationId, array_map('intval', $this->adminOrganisationIds($user)), true)) {
-            Log::warning('tenant_authorization.denied', ['user_id' => $user?->getAuthIdentifier(), 'organisation_id' => (int) $organisationId]);
+            static::logWarning('tenant_authorization.denied', ['user_id' => $user?->getAuthIdentifier(), 'organisation_id' => (int) $organisationId]);
             abort(404);
         }
     }

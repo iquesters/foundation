@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Services\Schema;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\BusinessEntity;
 use Iquesters\Foundation\Models\Entity;
@@ -61,7 +62,7 @@ class EntitySchemaService
 
         $entity->metas()->updateOrCreate(
             ['meta_key' => $key],
-            ['meta_value' => $value, 'status' => 'active', 'updated_by' => auth()->id()] + ($exists ? [] : ['created_by' => auth()->id()])
+            ['meta_value' => $value, 'status' => 'active', 'updated_by' => Author::current()] + ($exists ? [] : ['created_by' => Author::current()])
         );
     }
 
@@ -145,7 +146,7 @@ class EntitySchemaService
     {
         $candidates = [];
 
-        foreach ([trim((string) ($entity->getMeta('table_name') ?? '')), EntityTableName::fromEntityName($entity->entity_name)] as $base) {
+        foreach ([trim((string) $entity->table_name), EntityTableName::fromEntityName($entity->entity_name)] as $base) {
             if ($base !== '') {
                 array_push($candidates, $base, EntityTableName::plural($base), Str::singular($base));
             }

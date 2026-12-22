@@ -25,10 +25,7 @@ class EntityApiTest extends TestCase
             'status' => 'active',
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'demo_items',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'demo_items']);
 
         $rows = [];
         for ($i = 1; $i <= 120; $i++) {
@@ -166,10 +163,7 @@ class EntityApiTest extends TestCase
             'fields' => json_encode(['name' => ['name' => 'name', 'type' => 'string', 'nullable' => false]]),
             'meta_fields' => json_encode([]), 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'moved_items',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'moved_items']);
         // An app saved this record's id before its module moved the table to UUIDv7.
         $old = (string) Str::ulid();
         DB::table('moved_items')->insert(['uid' => Uid::fromLegacy($old), 'legacy_uid' => $old, 'name' => 'Saved by an older app', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);

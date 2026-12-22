@@ -45,18 +45,19 @@ class SchemaHardeningTest extends TestCase
         foreach (range(1, 2) as $run) {
             SchemaHardening::longText('demo_metas', 'meta_value');
             SchemaHardening::uniqueMetaKeys('demo_metas');
-            SchemaHardening::auditForeignKeys('demo_metas');
+            SchemaHardening::authors('demo_metas');
         }
 
         // Duplicate removed, newest kept.
         $this->assertSame(2, DB::table('demo_metas')->count());
         $this->assertSame('new', DB::table('demo_metas')->where('ref_parent', 1)->value('meta_value'));
 
-        // 0 and orphaned ids become NULL; real ids are kept.
+        // 0 stays, ids of nobody become 0; real ids are kept.
         $row = DB::table('demo_metas')->where('ref_parent', 1)->first();
         $this->assertSame($user->id, (int) $row->created_by);
-        $this->assertNull($row->updated_by);
-        $this->assertNull(DB::table('demo_metas')->where('ref_parent', 2)->value('created_by'));
+        $this->assertSame(0, (int) $row->updated_by);
+        $this->assertNotNull($row->updated_by);
+        $this->assertEquals(0, DB::table('demo_metas')->where('ref_parent', 2)->value('created_by'));
 
         // Long values now fit.
         DB::table('demo_metas')->where('ref_parent', 2)->update(['meta_value' => str_repeat('x', 1000)]);
@@ -67,16 +68,27 @@ class SchemaHardeningTest extends TestCase
         DB::table('demo_metas')->insert(['ref_parent' => 2, 'meta_key' => 'theme', 'meta_value' => 'dup']);
     }
 
-    public function test_audit_foreign_key_rejects_unknown_user_and_nulls_on_delete(): void
+    public function test_authors_lose_their_foreign_key_and_the_database_never_fills_in_zero(): void
     {
-        SchemaHardening::auditForeignKeys('demo_metas');
         $user = $this->makeUser();
+        // As an older version left it: a nullable foreign key.
+        Schema::table('demo_metas', function (Blueprint $t) {
+            $t->unsignedBigInteger('created_by')->nullable()->default(null)->change();
+        });
+        Schema::table('demo_metas', fn (Blueprint $t) => $t->foreign('created_by')->references('id')->on('users')->nullOnDelete());
+        DB::table('demo_metas')->insert([['ref_parent' => 1, 'meta_key' => 'k', 'meta_value' => 'v', 'created_by' => null], ['ref_parent' => 2, 'meta_key' => 'k', 'meta_value' => 'v', 'created_by' => $user->id]]);
 
-        DB::table('demo_metas')->insert(['ref_parent' => 1, 'meta_key' => 'k', 'meta_value' => 'v', 'created_by' => $user->id]);
-        $user->delete();
-        $this->assertNull(DB::table('demo_metas')->value('created_by'));
+        SchemaHardening::authors('demo_metas');
 
-        $this->expectException(QueryException::class);
-        DB::table('demo_metas')->insert(['ref_parent' => 1, 'meta_key' => 'k2', 'meta_value' => 'v', 'created_by' => 424242]);
+        $this->assertSame([], Schema::getForeignKeys('demo_metas'));
+        // Empty meant the system until now.
+        $this->assertEquals([0, $user->id], DB::table('demo_metas')->orderBy('ref_parent')->pluck('created_by')->all());
+        $this->assertNotContains(null, DB::table('demo_metas')->pluck('created_by')->all());
+        // From now on nobody named is empty, and can be found.
+        DB::table('demo_metas')->insert(['ref_parent' => 3, 'meta_key' => 'k', 'meta_value' => 'v']);
+        $this->assertNull(DB::table('demo_metas')->where('ref_parent', 3)->value('created_by'));
+
+        SchemaHardening::authorsBack('demo_metas');
+        $this->assertNull(DB::table('demo_metas')->where('ref_parent', 1)->value('created_by'));
     }
 }

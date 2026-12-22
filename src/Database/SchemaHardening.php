@@ -55,40 +55,57 @@ final class SchemaHardening
     }
 
     /**
-     * Turn created_by / updated_by into nullable foreign keys to users.
-     * 0 and ids of users that no longer exist become NULL first.
+     * created_by / updated_by as every module keeps them (Support\Author): a user's id, 0 for the
+     * system, empty for "not recorded". No foreign key (there is no user 0) and no default.
+     * Empty ones (they meant the system before) and ids of users that no longer exist become 0.
      */
-    public static function auditForeignKeys(string $table): void
+    public static function authors(string $table): void
     {
-        if (! Schema::hasTable($table) || ! Schema::hasTable('users')) {
+        if (! Schema::hasTable($table)) {
             return;
         }
+        $columns = array_values(array_filter(['created_by', 'updated_by'], fn ($column) => Schema::hasColumn($table, $column)));
+        self::dropAuditForeignKeys($table);
+        $definitions = collect(Schema::getColumns($table))->keyBy('name');
+        $change = array_filter($columns, fn ($column) => ! $definitions[$column]['nullable']
+            || ! in_array($definitions[$column]['default'], [null, 'NULL'], true)
+            || ! str_contains((string) $definitions[$column]['type'], 'unsigned'));
+        if ($change) {
+            Schema::table($table, function (Blueprint $t) use ($change) {
+                foreach ($change as $column) {
+                    $t->unsignedBigInteger($column)->nullable()->default(null)->change();
+                }
+            });
+        }
 
-        foreach (['created_by', 'updated_by'] as $column) {
-            if (! Schema::hasColumn($table, $column) || self::hasForeignKey($table, "{$table}_{$column}_foreign")) {
-                continue;
+        $users = Schema::hasTable('users');
+        foreach ($columns as $column) {
+            $rows = DB::table($table)->where(fn ($q) => $q->whereNull($column)
+                ->when($users, fn ($q) => $q->orWhere(fn ($q) => $q->where($column, '<>', 0)->whereNotIn($column, DB::table('users')->select('id')))))
+                ->update([$column => 0]);
+            if ($rows > 0) {
+                self::logInfo("{$table}.{$column}: the system (0) where nobody was named", ['rows' => $rows]);
             }
-
-            Schema::table($table, function (Blueprint $t) use ($column) {
-                $t->unsignedBigInteger($column)->nullable()->default(null)->change();
-            });
-
-            $nulled = DB::table($table)
-                ->where(function ($q) use ($column) {
-                    $q->where($column, 0)
-                        ->orWhereNotIn($column, DB::table('users')->select('id'));
-                })
-                ->update([$column => null]);
-
-            Schema::table($table, function (Blueprint $t) use ($column) {
-                $t->foreign($column)->references('id')->on('users')->nullOnDelete();
-            });
-
-            self::logInfo("{$table}.{$column} is now a nullable FK to users", ['rows_set_to_null' => $nulled]);
         }
     }
 
-    /** Reverse of auditForeignKeys (keeps the columns nullable). */
+    /** Reverse of authors(): empty for the system again, which the older code reads as "System". */
+    public static function authorsBack(string $table): void
+    {
+        foreach (['created_by', 'updated_by'] as $column) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, $column)) {
+                DB::table($table)->where($column, 0)->update([$column => null]);
+            }
+        }
+    }
+
+    /** The name the first migrations call it by; there are no foreign keys any more. */
+    public static function auditForeignKeys(string $table): void
+    {
+        self::authors($table);
+    }
+
+    /** Drops the foreign keys these columns had to users (the columns stay as they are). */
     public static function dropAuditForeignKeys(string $table): void
     {
         foreach (['created_by', 'updated_by'] as $column) {

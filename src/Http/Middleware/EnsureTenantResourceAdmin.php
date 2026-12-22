@@ -5,14 +5,16 @@ namespace Iquesters\Foundation\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Iquesters\Foundation\Security\TenantAuthorization;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /** Authorize before any controller try/catch, including multi-step drafts.
  * The selected organisation, creator id and OAuth state never grant access.
  */
 class EnsureTenantResourceAdmin
 {
+    use Loggable;
+
     public function __construct(private TenantAuthorization $policy) {}
 
     public function handle(Request $request, Closure $next, string $kind)
@@ -114,7 +116,7 @@ class EnsureTenantResourceAdmin
                 abort_unless($target && $linkedOrgs && count(array_diff($linkedOrgs, [$target])) === 0, 404);
             }
         }
-        Log::info('tenant_resource.authorized', ['user_id' => $user->getAuthIdentifier(), 'kind' => $kind, 'resource_id' => $resourceId]);
+        static::logDebug('tenant_resource.authorized', ['user_id' => $user->getAuthIdentifier(), 'kind' => $kind, 'resource_id' => $resourceId]);
         $response = $next($request);
         if ($kind === 'channel' && str_ends_with($request->path(), 'step1') && $response->getStatusCode() < 400) {
             $saved = $request->session()->get('channel_step1_data');

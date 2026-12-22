@@ -32,10 +32,7 @@ class EntityPermissionTest extends TestCase
             'fields' => json_encode(['title' => ['name' => 'title', 'type' => 'varchar', 'nullable' => false, 'required' => true]]),
             'meta_fields' => json_encode([]), 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('entity_metas')->insert([
-            'ref_parent' => $entityId, 'meta_key' => 'table_name', 'meta_value' => 'notices',
-            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('entities')->where('id', $entityId)->update(['table_name' => 'notices']);
 
         $this->uid = (string) Str::ulid();
         DB::table('notices')->insert(['uid' => $this->uid, 'title' => 'Hello', 'created_at' => now(), 'updated_at' => now()]);

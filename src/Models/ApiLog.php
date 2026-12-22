@@ -4,10 +4,12 @@ namespace Iquesters\Foundation\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Iquesters\Foundation\System\Traits\HasMetas;
 
 class ApiLog extends Model
 {
     use HasFactory;
+    use HasMetas;
 
     /**
      * The table associated with the model.
@@ -47,39 +49,6 @@ class ApiLog extends Model
     public function metas()
     {
         return $this->hasMany(ApiLogMeta::class, 'ref_parent');
-    }
-
-    /**
-     * Retrieve a meta value by key.
-     */
-    public function getMeta(string $key, $default = null)
-    {
-        $meta = $this->metas()
-            ->where('meta_key', $key)
-            ->first();
-
-        return $meta ? $meta->meta_value : $default;
-    }
-
-    /**
-     * Create or update a meta value.
-     */
-    public function setMeta(string $key, $value)
-    {
-        return $this->metas()->updateOrCreate(
-            ['meta_key' => $key],
-            ['meta_value' => $value]
-        );
-    }
-
-    /**
-     * Attach multiple meta values at once.
-     */
-    public function setMetas(array $metas): void
-    {
-        foreach ($metas as $key => $value) {
-            $this->setMeta($key, $value);
-        }
     }
 
     /**

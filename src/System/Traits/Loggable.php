@@ -3,6 +3,8 @@
 namespace Iquesters\Foundation\System\Traits;
 
 use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\Support\LogLevel;
+use Iquesters\Foundation\Support\LogMask;
 
 /**
  * Consistent logging: every line is prefixed with [Class::method(line)].
@@ -10,16 +12,31 @@ use Illuminate\Support\Facades\Log;
  * All methods are static, so they work from instance code ($this->logInfo())
  * and from static helpers (static::logInfo()). An optional $context array is
  * passed through to the log channel.
+ *
+ * Which level to use:
+ *   debug    details for a developer; off on a live server
+ *   info     one finished action: what, which record, who
+ *   warning  something wrong that the code handled, or access refused
+ *   error    an action failed and someone must look
+ *   critical nobody can sign in or pay
+ *
+ * The setting foundation.log_level decides the lowest level that is written (LogLevel).
+ * Emails, mobile numbers, passwords, tokens and codes are masked at every level (LogMask);
+ * still, prefer the user's id over their email.
  */
 trait Loggable
 {
     private static array $methodStartTimes = [];
 
     /**
-     * Log method start WITH timing tracking
+     * Log method start WITH timing tracking (debug level)
      */
     protected static function logMethodStart(string $message = '', array $context = []): void
     {
+        if (! LogLevel::allows('debug')) {
+            return;
+        }
+
         [$classShort, $method, $line] = static::logCaller(2);
         $key = "{$classShort}::{$method}";
 
@@ -28,20 +45,24 @@ trait Loggable
             $logMessage .= " - {$message}";
         }
 
-        Log::info($logMessage, $context);
+        Log::debug(LogMask::text($logMessage), LogMask::context($context));
         self::$methodStartTimes[$key] = microtime(true);
     }
 
     /**
-     * Log method end WITH duration calculation
+     * Log method end WITH duration calculation (debug level)
      */
     protected static function logMethodEnd(string $message = '', array $context = []): void
     {
+        if (! LogLevel::allows('debug')) {
+            return;
+        }
+
         [$classShort, $method, $line] = static::logCaller(2);
         $key = "{$classShort}::{$method}";
 
         if (! isset(self::$methodStartTimes[$key])) {
-            Log::warning("[$classShort::{$method}({$line})] No start time found");
+            Log::debug("[$classShort::{$method}({$line})] No start time found");
 
             return;
         }
@@ -54,7 +75,7 @@ trait Loggable
             $logMessage .= " - {$message}";
         }
 
-        Log::info($logMessage, $context + [
+        Log::debug(LogMask::text($logMessage), LogMask::context($context) + [
             'duration_ms' => round($durationMs, 2),
             'duration_s' => round($durationMs / 1000, 3),
         ]);
@@ -113,9 +134,13 @@ trait Loggable
      */
     private static function logActual(string $level, string $message, array $context = []): void
     {
+        if (! LogLevel::allows($level)) {
+            return;
+        }
+
         [$classShort, $method, $line] = static::logCaller(3);
 
-        Log::{$level}("[$classShort::{$method}({$line})] {$message}", $context);
+        Log::{$level}("[$classShort::{$method}({$line})] ".LogMask::text($message), LogMask::context($context));
     }
 
     /**

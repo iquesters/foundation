@@ -15,6 +15,10 @@ return [
     // Parsed into Laravel's config cache, never read from env() per request.
     'account_state_enforcement_enabled' => (bool) env('KNORAI_FOUNDATION_ACCOUNT_STATE_ENABLED', false),
 
+    // Folders with other log files that logs:prune cleans too (the web server's), as full
+    // paths separated by commas. How many days is the setting log_keep_days.
+    'log_prune_dirs' => (string) env('LOG_PRUNE_DIRS', ''),
+
     /*
     |--------------------------------------------------------------------------
     | Module APIs  (/api/{module}/{version}/...)

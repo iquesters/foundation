@@ -221,7 +221,7 @@ final class BusinessEntityDefinitionValidator
         $metas = $entity->relationLoaded('metas') ? $entity->metas : $entity->metas()->get();
         $value = fn (string $key) => $metas->firstWhere('meta_key', $key)?->meta_value;
 
-        return $value('published_table_name') ?: ($value('table_name') ?: null);
+        return $value('published_table_name') ?: ($entity->table_name ?: null);
     }
 
     /** Field definitions keyed by name. */

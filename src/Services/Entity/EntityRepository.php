@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Services\Entity;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -227,7 +228,7 @@ class EntityRepository
     private function withSystemDefaults(string $table, array $data, bool $isUpdate): array
     {
         $columns = $this->schema->columns($table);
-        $userId = auth()->id();
+        $userId = Author::current();
         $now = now();
 
         $set = function (string $column, mixed $value) use (&$data, $columns) {
@@ -257,8 +258,8 @@ class EntityRepository
             $data['created_at'] = now();
         }
 
-        if (property_exists($existing, 'created_by') && empty($existing->created_by) && ! array_key_exists('created_by', $data)) {
-            $data['created_by'] = auth()->id();
+        if (property_exists($existing, 'created_by') && $existing->created_by === null && ! array_key_exists('created_by', $data)) {
+            $data['created_by'] = Author::current();
         }
 
         return $data;
@@ -267,7 +268,7 @@ class EntityRepository
     private function softDeletePayload(string $table): array
     {
         $payload = ['status' => EntityStatus::DELETED];
-        $userId = auth()->id();
+        $userId = Author::current();
         $now = now();
 
         foreach (['updated_by' => $userId, 'updated_at' => $now, 'deleted_by' => $userId, 'deleted_at' => $now] as $column => $value) {
@@ -313,7 +314,7 @@ class EntityRepository
 
     private function metaAuditColumns(string $metaTable, array $row, bool $isNew): array
     {
-        $userId = auth()->id();
+        $userId = Author::current();
         $now = now();
         $values = ['status' => EntityStatus::ACTIVE, 'updated_by' => $userId, 'updated_at' => $now];
 

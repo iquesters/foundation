@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Support\Settings;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -44,7 +45,7 @@ final class SettingsStore
         $payload = json_encode(self::encryptSecrets($overrides), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $exists = DB::table(self::TABLE)->where('module', $module)->exists();
-        $row = ['settings' => $payload, 'updated_by' => $userId, 'updated_at' => now()];
+        $row = ['settings' => $payload, 'updated_by' => $userId ?? Author::current(), 'updated_at' => now()];
 
         if ($exists) {
             DB::table(self::TABLE)->where('module', $module)->update($row);

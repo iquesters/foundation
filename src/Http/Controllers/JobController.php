@@ -4,10 +4,12 @@ namespace Iquesters\Foundation\Http\Controllers;
 
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 class JobController extends Controller
 {
+    use Loggable;
+
     public function index()
     {
         try {
@@ -40,7 +42,7 @@ class JobController extends Controller
 
             return view('foundation::jobs.current', compact('queues', 'totalStats'));
         } catch (\Throwable $e) {
-            Log::error('Jobs index failed', ['exception' => $e]);
+            static::logError('Jobs index failed', ['exception' => $e]);
 
             return back()->with('error', 'Unable to load current jobs.');
         }
@@ -75,7 +77,7 @@ class JobController extends Controller
 
             return view('foundation::jobs.completed', compact('queues', 'totalStats'));
         } catch (\Throwable $e) {
-            Log::error('Jobs completed failed', ['exception' => $e]);
+            static::logError('Jobs completed failed', ['exception' => $e]);
 
             return back()->with('error', 'Unable to load completed jobs.');
         }
@@ -117,7 +119,7 @@ class JobController extends Controller
 
             return view('foundation::jobs.failed', compact('queues', 'commonExceptions', 'totalStats'));
         } catch (\Throwable $e) {
-            Log::error('Jobs failed failed', ['exception' => $e]);
+            static::logError('Jobs failed failed', ['exception' => $e]);
 
             return back()->with('error', 'Unable to load failed jobs.');
         }

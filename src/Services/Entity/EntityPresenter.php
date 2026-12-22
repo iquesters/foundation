@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Services\Entity;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -97,8 +98,15 @@ class EntityPresenter
         $userId = $record->updated_by ?? $record->created_by ?? null;
         $timestamp = $record->updated_at ?? $record->created_at ?? null;
 
+        // Only a table that keeps authors: without these columns there is nobody to name.
+        $keepsAuthors = property_exists($record, 'created_by') || property_exists($record, 'updated_by');
+
         return [
-            'user_name' => $userNames[$userId] ?? null,
+            'user_name' => match (true) {
+                $userId === null => $keepsAuthors ? Author::UNKNOWN_NAME : null,
+                (int) $userId === Author::SYSTEM => Author::SYSTEM_NAME,
+                default => $userNames[$userId] ?? null,
+            },
             'display_datetime' => DateTimeHelper::displayDateTime($timestamp),
         ];
     }

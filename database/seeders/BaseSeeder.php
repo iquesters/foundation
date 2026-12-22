@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Database\Seeders;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -9,6 +10,7 @@ use Illuminate\Support\Str;
 use Iquesters\Foundation\Jobs\BaseJob;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Services\Navigation\NavigationSync;
+use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Spatie\Permission\Models\Permission;
@@ -115,6 +117,7 @@ abstract class BaseSeeder extends Seeder
         DB::table('modules')->updateOrInsert(
             ['name' => $this->moduleName],
             [
+                ...Author::system(),
                 'uid' => Uid::make(),
                 'description' => $this->description,
                 'status' => 'active',
@@ -137,6 +140,7 @@ abstract class BaseSeeder extends Seeder
             DB::table('module_metas')->updateOrInsert(
                 ['ref_parent' => $moduleId, 'meta_key' => $key],
                 [
+                    ...Author::system(),
                     'meta_value' => $value,
                     'status' => 'active',
                     'updated_at' => now(),
@@ -193,6 +197,7 @@ abstract class BaseSeeder extends Seeder
             $metaFields = $entityConfig['meta_fields'] ?? [];
             $metas = $entityConfig['metas'] ?? [];
             $tableName = $entityConfig['table_name'] ?? $this->generateTableName($entityName);
+            [$parentTable, $parentColumn] = ($entityConfig['parent'] ?? []) + [null, null];
             $existingEntity = DB::table('entities')
                 ->where('entity_name', $entityName)
                 ->where('ref_module', $moduleId)
@@ -205,9 +210,16 @@ abstract class BaseSeeder extends Seeder
                 'ref_module' => $moduleId,
                 'entity_name' => $entityName,
                 'slug' => $slug,
+                'table_name' => $tableName,
+                // What the definition says about the table: see Support\EntityDefinitions.
+                'person_column' => $entityConfig['person'] ?? null,
+                'parent_table' => $parentTable,
+                'parent_column' => $parentColumn,
+                'api_writes' => $entityConfig['api_writes'] ?? true,
                 'fields' => ! empty($fields) ? json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                 'meta_fields' => ! empty($metaFields) ? json_encode($metaFields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                 'status' => 'active',
+                ...Author::system(),
                 'updated_at' => now(),
                 'created_at' => $existingEntity->created_at ?? now(),
             ];
@@ -223,16 +235,6 @@ abstract class BaseSeeder extends Seeder
                 ->where('ref_module', $moduleId)
                 ->value('id');
 
-            DB::table('entity_metas')->updateOrInsert(
-                ['ref_parent' => $entityId, 'meta_key' => 'table_name'],
-                [
-                    'meta_value' => $tableName,
-                    'status' => 'active',
-                    'updated_at' => now(),
-                    'created_at' => now(),
-                ]
-            );
-
             // Insert entity metadata
             foreach ($metas as $key => $value) {
                 if (is_array($value) || is_object($value)) {
@@ -242,6 +244,7 @@ abstract class BaseSeeder extends Seeder
                 DB::table('entity_metas')->updateOrInsert(
                     ['ref_parent' => $entityId, 'meta_key' => $key],
                     [
+                        ...Author::system(),
                         'meta_value' => $value,
                         'status' => 'active',
                         'updated_at' => now(),
@@ -254,6 +257,8 @@ abstract class BaseSeeder extends Seeder
                 echo "✅ Entity '{$entityName}' seeded successfully.\n";
             }
         }
+
+        EntityDefinitions::forget();
     }
 
     protected function generateUniqueEntitySlug(string $entityName, int $moduleId, ?int $existingEntityId = null): string
@@ -301,6 +306,11 @@ abstract class BaseSeeder extends Seeder
                 // If fields array exists but is empty, populate it dynamically
                 $tableName = $entityConfig['table_name'] ?? $entityName;
                 $entityConfig['fields'] = $this->getTableFields($tableName);
+                foreach ($entityConfig['personal'] ?? [] as $personal) {
+                    if (isset($entityConfig['fields'][$personal])) {
+                        $entityConfig['fields'][$personal]['personal'] = true;
+                    }
+                }
             }
         }
     }
@@ -409,8 +419,8 @@ abstract class BaseSeeder extends Seeder
                     'description' => $schemaDef['description'] ?? null,
                     'schema' => json_encode($schemaDef['schema'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'status' => 'active',
-                    'created_by' => null,
-                    'updated_by' => null,
+                    'created_by' => Author::SYSTEM,
+                    'updated_by' => Author::SYSTEM,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -437,6 +447,7 @@ abstract class BaseSeeder extends Seeder
                 'meta_key' => 'module_sidebar_menu',
             ],
             [
+                ...Author::system(),
                 'meta_value' => json_encode($sidebarMenu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'status' => 'active',
                 'updated_at' => now(),
@@ -535,8 +546,8 @@ abstract class BaseSeeder extends Seeder
                         'uid' => Uid::make(),
                         'description' => ucfirst($queueName),
                         'status' => 'active',
-                        'created_by' => null,
-                        'updated_by' => null,
+                        'created_by' => Author::SYSTEM,
+                        'updated_by' => Author::SYSTEM,
                         'created_at' => $now,
                         'updated_at' => $now,
                     ]
@@ -562,8 +573,8 @@ abstract class BaseSeeder extends Seeder
                         [
                             'meta_value' => $value,
                             'status' => 'active',
-                            'created_by' => null,
-                            'updated_by' => null,
+                            'created_by' => Author::SYSTEM,
+                            'updated_by' => Author::SYSTEM,
                             'created_at' => $now,
                             'updated_at' => $now,
                         ]

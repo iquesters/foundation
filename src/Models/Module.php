@@ -5,11 +5,13 @@ namespace Iquesters\Foundation\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Iquesters\Foundation\System\Traits\HasMetas;
 use Spatie\Permission\Models\Role;
 
 class Module extends Model
 {
     use HasFactory;
+    use HasMetas;
 
     protected $table = 'modules';
 
@@ -29,26 +31,6 @@ class Module extends Model
     public function metas(): HasMany
     {
         return $this->hasMany(ModuleMeta::class, 'ref_parent');
-    }
-
-    public function getMeta(string $key)
-    {
-        // Use eager-loaded metas when available (one query for all modules).
-        $meta = $this->relationLoaded('metas')
-            ? $this->metas->firstWhere('meta_key', $key)
-            : $this->metas()->where('meta_key', $key)->first();
-
-        return $meta ? $meta->meta_value : null;
-    }
-
-    public function setMeta(string $key, $value)
-    {
-        $this->unsetRelation('metas');
-
-        return $this->metas()->updateOrCreate(
-            ['meta_key' => $key],
-            ['meta_value' => $value]
-        );
     }
 
     /**

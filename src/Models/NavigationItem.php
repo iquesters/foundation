@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Foundation\System\Traits\HasMetas;
+use Iquesters\Foundation\System\Traits\RecordsActivity;
 
 /**
  * One navigation entry: a module's sidebar item, or (with a parent) a tab of
@@ -14,6 +16,11 @@ use Illuminate\Support\Facades\Route;
  */
 class NavigationItem extends Model
 {
+    use HasMetas {
+        setMeta as private saveMeta;
+    }
+    use RecordsActivity;
+
     public const SOURCE_MODULE = 'module';
 
     public const SOURCE_ADMIN = 'admin';
@@ -24,6 +31,10 @@ class NavigationItem extends Model
     public const DASHBOARD_ROUTE = 'module.dashboard';
 
     protected $table = 'navigation_items';
+
+    protected string $activityName = 'foundation.menu_item';
+
+    protected array $activityFields = ['label', 'icon', 'route', 'url', 'permission', 'status'];
 
     protected $fillable = [
         'uid', 'ref_module', 'ref_parent', 'key', 'label', 'icon', 'route', 'params',
@@ -57,26 +68,10 @@ class NavigationItem extends Model
         return $this->hasMany(NavigationItemMeta::class, 'ref_parent');
     }
 
-    public function getMeta(string $key): ?string
-    {
-        $value = $this->metas()->where('meta_key', $key)->value('meta_value');
-
-        return $value === null ? null : (string) $value;
-    }
-
     /** Set (or with null, remove) an extra setting of the item. */
-    public function setMeta(string $key, mixed $value): void
+    public function setMeta(string $key, mixed $value, ?int $userId = null): void
     {
-        if ($value === null) {
-            $this->metas()->where('meta_key', $key)->delete();
-
-            return;
-        }
-
-        $this->metas()->updateOrCreate(
-            ['meta_key' => $key],
-            ['meta_value' => is_scalar($value) ? (string) $value : json_encode($value), 'status' => 'active', 'updated_by' => auth()->id()]
-        );
+        $value === null ? $this->removeMeta($key) : $this->saveMeta($key, $value, $userId);
     }
 
     /** A system item: it can be moved, but not edited, hidden or deleted. */

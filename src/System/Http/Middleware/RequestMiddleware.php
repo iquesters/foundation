@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\System\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Iquesters\Foundation\Support\LogMask;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,8 +19,9 @@ class RequestMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // Details at debug level; ResponseMiddleware writes the one-line INFO summary.
-        $this->logDebug("{$request->method()} {$request->fullUrl()}");
+        // Details at debug level; ResponseMiddleware writes the one-line summary. The query
+        // comes with the details below: a signed link in an address would end up in the log.
+        $this->logDebug("{$request->method()} {$request->url()}");
 
         if ($this->isApiRequest($request)) {
             $this->logRequestDetails($request);
@@ -60,10 +62,11 @@ class RequestMiddleware
      */
     protected function logRequestDetails(Request $request): void
     {
-        // Sensitive headers and fields are removed by getSafeHeaders()/getSafeRequestData().
+        // Sensitive headers are removed; the query and body say which fields came, never what
+        // the person answered (LogMask::input()).
         $this->logDebug('API request details', array_filter([
             'headers' => $this->getSafeHeaders($request),
-            'query' => $request->query->count() > 0 ? $request->query->all() : null,
+            'query' => $request->query->count() > 0 ? LogMask::input($request->query->all()) : null,
             'body' => $request->getContent() ? $this->getSafeRequestData($request) : null,
         ]));
     }
@@ -82,20 +85,11 @@ class RequestMiddleware
     }
 
     /**
-     * Get safe request data (excluding sensitive fields)
+     * The fields of the request, without the answers
      */
     protected function getSafeRequestData(Request $request): array
     {
-        $data = $request->all();
-        $sensitiveFields = ['password', 'password_confirmation', 'token', 'secret', 'api_key'];
-
-        foreach ($sensitiveFields as $field) {
-            if (isset($data[$field])) {
-                $data[$field] = '***REDACTED***';
-            }
-        }
-
-        return $data;
+        return LogMask::input($request->all());
     }
 
     /**

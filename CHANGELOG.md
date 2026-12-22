@@ -5,6 +5,46 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (22 Dec): a new version cuts nothing off
+- **`Deploying::work('label', fn)`** around work that must not be cut off: the deploy waits until it is done (or its process has ended). While a new version goes live, queued jobs stay in the queue.
+
+### Added (22 Dec): a new version doesn't break a payment
+- **`deploy:pause`, `deploy:remaining`, `deploy:resume`** (`Support\Deploying`): the deploy waits until what is going on has finished, with no fixed time. A module says what must finish (`Deploying::finishFirst`) and what to do afterwards (`whenOver`); deadlines read against `Deploying::clock()` stand still meanwhile.
+
+### Fixed (22 Dec): lists
+- **An address with a list where a filter is text (`?search[]=x`; also `q`, `status`, `sort`) no longer stops the page with an error**, in every module (`Http\Middleware\IgnoreListsInFilters`): it is ignored.
+
+### Added (22 Dec): History tab
+- **The `log_level` setting leaves an errors-only log file as it is**: it changes only the file that has everything.
+- **A record's own history** (`GET /activities/of/{table}/{uid}`): what was done to it, by whom and what changed, newest first, 20 at a time. Super-admins see all of it; an organisation's admin only their organisations' entries, without IP address and device.
+- An activity entry and its details now have `updated_by` too (the same as `created_by`): an empty one would look like a mistake.
+
+### Added (22 Dec)
+- **`ActivityLog::record(..., userId: Author::SYSTEM)` records the system's own action**, also while someone is signed in (no person, IP address or device).
+
+### Changed (22 Dec): 0 = the system (team rule)
+- **`created_by` / `updated_by` are a user's id, `0` for the system (a seeder, a job, a visitor not signed in), and empty only when our code forgot to say who**, so a mistake can be found (foundation `Support\Author`). Migration `2026_12_22_000009_foundation_authors_zero_is_system`: the columns are nullable with no default and no foreign key to users, and the rows that were empty, which meant the system, become 0. Models get 0 by themselves when nobody is signed in; rows written with `DB::table` say it (`Author::system()`). Record pages show *System* for 0 and *Not recorded* for an empty one. `SchemaHardening::auditForeignKeys` makes no foreign keys any more. Tables made in the entity builder follow the same rule.
+
+### Added (22 Dec): every log line, also a crash
+- **Personal data is masked in every line of every channel** (`Support\LogProcessor`), also those Laravel writes itself. A database error is written without the values that were being saved, and an Indian mobile is masked without its +91 too.
+- **Every line carries the request id and the signed-in person's id**, on pages as on the API, and in the jobs a request starts; a job of the scheduler has an id of its own. Pages answer with `X-Request-ID` too (`AssignRequestId`).
+
+### Changed (22 Dec): `GET /api` like every other API
+- **`GET /api` goes through the request and response middleware too**: the list of modules is in `response_schema.data.modules`, no longer at the top of the answer.
+
+### Removed (22 Dec)
+- **The start-up lines "Registered commands" and "ConfProvider not registered"**, written each time any command started: no use to anyone reading the log.
+
+### Added (22 Dec): how long log files are kept
+- **Setting `log_keep_days`** (Modules > Settings > foundation; 180 by default, 0: kept): `logs:prune` deletes older `*.log` / `*.log.gz` files every day, in `storage/logs` and in the folders of `LOG_PRUNE_DIRS` (the web server's logs).
+
+### Added (22 Dec): the activity log for an organisation's admins
+- **An organisation's admin sees the activity of the organisations they administer** (report *Activity* and one entry); a super admin still sees everything. The IP address, the device and the request id are for super admins only, and so are entries of no organisation (a sign-in, a setting).
+- **Business entities made, changed or deleted are in the activity log** (which parts changed, not the definition itself).
+
+### Added (21 Dec)
+- **`Support\PersonGender`**: a person's own gender for prefilling a form, kept in their profile only when they tick *Save my gender to my profile and fill it in next time*. `fields()` adds the tick box under a form's gender question (shown while none is saved), `values()` fills the form in, `saveFrom()` keeps the answer once the form is accepted. user-management says where it is kept.
+
 ### Fixed (review, 21 Dec)
 - **Upgrading from a version without `navigation_items`**: its migration copies the modules' menus while the uid column is still 26 wide, and failed on 36-character uids. `NavigationSync` uses `Uid::makeFor('navigation_items')`; `makeFor()` remembers only a column that is wide enough, so the same `migrate` run writes UUIDs once the column is widened.
 

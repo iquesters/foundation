@@ -12,6 +12,8 @@ use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionServiceProvider;
 
+use function Orchestra\Testbench\load_migration_paths;
+
 #[WithMigration]
 abstract class TestCase extends Orchestra
 {
@@ -33,13 +35,14 @@ abstract class TestCase extends Orchestra
         $app['config']->set('permission.cache.store', 'array');
     }
 
+    /** Only says where they are: the tables are built once a run, and each test's changes are undone (loadMigrationsFrom() rebuilt them for every test). */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom(__DIR__.'/database/migrations');
+        load_migration_paths($this->app, __DIR__.'/database/migrations');
 
         // Sanctum ships its migration unregistered (entity API tokens).
         $sanctum = dirname((new \ReflectionClass(SanctumServiceProvider::class))->getFileName(), 2);
-        $this->loadMigrationsFrom($sanctum.'/database/migrations');
+        load_migration_paths($this->app, $sanctum.'/database/migrations');
     }
 
     protected function makeUser(?string $role = null): User

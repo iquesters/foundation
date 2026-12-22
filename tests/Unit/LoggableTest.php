@@ -33,11 +33,14 @@ class LoggableTest extends TestCase
 
     public function test_method_start_and_end_report_duration(): void
     {
+        config(['app.debug' => true]); // debug lines, see LogLevelTest
+        \Iquesters\Foundation\Support\LogLevel::forget();
         LoggableSubject::timed();
 
         $this->assertStringContainsString('[LoggableSubject::timed(', $this->logged[0][1]);
         $this->assertStringContainsString('👉 STARTED - work', $this->logged[0][1]);
         $this->assertStringContainsString('✅ COMPLETED - work', $this->logged[1][1]);
+        $this->assertSame(['debug', 'debug'], array_column($this->logged, 0));
         $this->assertArrayHasKey('duration_ms', $this->logged[1][2]);
         $this->assertSame('job-1', $this->logged[1][2]['id']);
     }
