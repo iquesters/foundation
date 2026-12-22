@@ -32,15 +32,18 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (! Schema::hasColumn('entities', 'table_name')) {
+            return;
+        }
         foreach (DB::table('entities')->whereNotNull('table_name')->get(['id', 'table_name']) as $entity) {
             DB::table('entity_metas')->updateOrInsert(
                 ['ref_parent' => $entity->id, 'meta_key' => 'table_name'],
                 ['meta_value' => $entity->table_name, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]
             );
         }
-        Schema::table('entities', function (Blueprint $table) {
-            $table->dropIndex(['table_name']);
-            $table->dropColumn(['table_name', 'person_column', 'parent_table', 'parent_column', 'api_writes']);
-        });
+        if (Schema::hasIndex('entities', ['table_name'])) {
+            Schema::table('entities', fn (Blueprint $table) => $table->dropIndex(['table_name']));
+        }
+        Schema::table('entities', fn (Blueprint $table) => $table->dropColumn(['table_name', 'person_column', 'parent_table', 'parent_column', 'api_writes']));
     }
 };

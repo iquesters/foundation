@@ -13,46 +13,50 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('activities', function (Blueprint $table) {
-            $table->id();
-            $table->char('uid', 36)->unique();
-            // "event.checked_in": the module and what was done (ActivityLog::actions()).
-            $table->string('action', 100);
-            // Who, and in which role then: super-admin, org-admin, user, system.
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->string('role', 30)->nullable();
-            // The record: its table and uid (or id, without one).
-            $table->string('record_type', 64)->nullable();
-            $table->string('record_uid', 36)->nullable();
-            // No foreign key: foundation doesn't have the organisations.
-            $table->unsignedBigInteger('organisation_id')->nullable();
-            // app, website, host, api, job, console
-            $table->string('source', 20)->nullable();
-            $table->string('request_id', 64)->nullable();
-            $table->string('status', 20)->default('active');
-            $table->unsignedBigInteger('created_by')->nullable();
-            $table->unsignedBigInteger('updated_by')->nullable();
-            $table->timestamps();
+        if (! Schema::hasTable('activities')) {
+            Schema::create('activities', function (Blueprint $table) {
+                $table->id();
+                $table->char('uid', 36)->unique();
+                // "event.checked_in": the module and what was done (ActivityLog::actions()).
+                $table->string('action', 100);
+                // Who, and in which role then: super-admin, org-admin, user, system.
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->string('role', 30)->nullable();
+                // The record: its table and uid (or id, without one).
+                $table->string('record_type', 64)->nullable();
+                $table->string('record_uid', 36)->nullable();
+                // No foreign key: foundation doesn't have the organisations.
+                $table->unsignedBigInteger('organisation_id')->nullable();
+                // app, website, host, api, job, console
+                $table->string('source', 20)->nullable();
+                $table->string('request_id', 64)->nullable();
+                $table->string('status', 20)->default('active');
+                $table->unsignedBigInteger('created_by')->nullable();
+                $table->unsignedBigInteger('updated_by')->nullable();
+                $table->timestamps();
 
-            $table->index(['user_id', 'created_at']);
-            $table->index(['organisation_id', 'created_at']);
-            $table->index(['record_type', 'record_uid', 'created_at']);
-            $table->index(['action', 'created_at']);
-            $table->index('created_at');
-        });
+                $table->index(['user_id', 'created_at']);
+                $table->index(['organisation_id', 'created_at']);
+                $table->index(['record_type', 'record_uid', 'created_at']);
+                $table->index(['action', 'created_at']);
+                $table->index('created_at');
+            });
+        }
 
-        Schema::create('activity_metas', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('ref_parent')->constrained('activities')->cascadeOnDelete();
-            $table->string('meta_key');
-            $table->longText('meta_value')->nullable();
-            $table->string('status')->default('active');
-            $table->unsignedBigInteger('created_by')->nullable();
-            $table->unsignedBigInteger('updated_by')->nullable();
-            $table->timestamps();
+        if (! Schema::hasTable('activity_metas')) {
+            Schema::create('activity_metas', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('ref_parent')->constrained('activities')->cascadeOnDelete();
+                $table->string('meta_key');
+                $table->longText('meta_value')->nullable();
+                $table->string('status')->default('active');
+                $table->unsignedBigInteger('created_by')->nullable();
+                $table->unsignedBigInteger('updated_by')->nullable();
+                $table->timestamps();
 
-            $table->unique(['ref_parent', 'meta_key']);
-        });
+                $table->unique(['ref_parent', 'meta_key']);
+            });
+        }
     }
 
     public function down(): void

@@ -12,16 +12,20 @@ return new class extends Migration
         if (! Schema::hasColumn('master_data', 'sort')) {
             Schema::table('master_data', function (Blueprint $table) {
                 $table->integer('sort')->default(0)->after('value');
-                $table->index(['parent_id', 'sort']);
             });
+        }
+        if (! Schema::hasIndex('master_data', ['parent_id', 'sort'])) {
+            Schema::table('master_data', fn (Blueprint $table) => $table->index(['parent_id', 'sort']));
         }
     }
 
     public function down(): void
     {
-        Schema::table('master_data', function (Blueprint $table) {
-            $table->dropIndex(['parent_id', 'sort']);
-            $table->dropColumn('sort');
-        });
+        if (Schema::hasIndex('master_data', ['parent_id', 'sort'])) {
+            Schema::table('master_data', fn (Blueprint $table) => $table->dropIndex(['parent_id', 'sort']));
+        }
+        if (Schema::hasColumn('master_data', 'sort')) {
+            Schema::table('master_data', fn (Blueprint $table) => $table->dropColumn('sort'));
+        }
     }
 };

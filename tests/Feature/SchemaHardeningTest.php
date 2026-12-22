@@ -8,10 +8,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Database\SchemaHardening;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\Testing\StopsMigrations;
 use Iquesters\Foundation\Tests\TestCase;
 
 class SchemaHardeningTest extends TestCase
 {
+    use StopsMigrations;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -67,6 +70,27 @@ class SchemaHardeningTest extends TestCase
         // Unique index enforced.
         $this->expectException(QueryException::class);
         DB::table('demo_metas')->insert(['ref_parent' => 2, 'meta_key' => 'theme', 'meta_value' => 'dup']);
+    }
+
+    public function test_foundations_own_changes_run_again_after_a_stop_halfway(): void
+    {
+        $dir = __DIR__.'/../../database/migrations/2026_12_22_00000';
+        $id = DB::table('entities')->insertGetId(['uid' => Uid::make(), 'entity_name' => 'Demo', 'slug' => 'demo', 'status' => 'active', 'table_name' => 'demo_table']);
+        $entities = require $dir.'1_entity_definition_columns.php';
+        $this->stopAndRunAgain($entities, '/drop.*`person_column`/', 'down');
+        $this->assertSame('demo_table', DB::table('entity_metas')->where('ref_parent', $id)->where('meta_key', 'table_name')->value('meta_value'));
+        $this->stopAndRunAgain($entities, '/delete from `entity_metas`/');
+        $this->assertSame('demo_table', DB::table('entities')->where('id', $id)->value('table_name'));
+
+        $order = require $dir.'3_master_data_order.php';
+        $this->stopAndRunAgain($order, '/drop `sort`/', 'down');
+        $this->stopAndRunAgain($order, '/add index/');
+        $this->assertTrue(Schema::hasIndex('master_data', ['parent_id', 'sort']));
+
+        $log = require $dir.'2_create_activities_tables.php';
+        $log->down();
+        $this->stopAndRunAgain($log, '/create table `activity_metas`/');
+        $this->assertTrue(Schema::hasTable('activity_metas'));
     }
 
     public function test_a_table_made_in_the_builder_earlier_takes_the_system_as_its_author(): void

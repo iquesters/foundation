@@ -30,8 +30,8 @@ trait StopsMigrations
         return Schema::withoutForeignKeyConstraints(fn () => DB::table($table)->insertGetId($values));
     }
 
-    /** Runs up(), stops it just before the first statement like $at, and runs it again to the end. */
-    protected function stopAndRunAgain(object $migration, string $at): void
+    /** Runs up() or down(), stops it just before the first statement like $at, and runs it again to the end. */
+    protected function stopAndRunAgain(object $migration, string $at, string $way = 'up'): void
     {
         $stop = true;
         DB::connection()->beforeExecuting(function (string $query) use (&$stop, $at) {
@@ -41,7 +41,7 @@ trait StopsMigrations
             }
         });
         try {
-            $migration->up();
+            $migration->{$way}();
         } catch (RuntimeException $e) {
             if ($e->getMessage() !== 'Stopped halfway') {
                 throw $e;
@@ -50,6 +50,6 @@ trait StopsMigrations
         if ($stop) {
             throw new RuntimeException("The migration has no statement like {$at}");
         }
-        $migration->up();
+        $migration->{$way}();
     }
 }
