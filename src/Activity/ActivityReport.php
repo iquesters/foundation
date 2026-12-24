@@ -116,15 +116,11 @@ class ActivityReport extends Report
         $texts = ActivityLog::texts();
         asort($texts);
 
-        return array_filter([
+        return [
             'action' => ['label' => 'What', 'all' => 'Everything', 'sql' => 'activities.action', 'options' => $texts],
             'role' => ['label' => 'As', 'all' => 'All roles', 'sql' => 'activities.role', 'options' => self::ROLES],
             'source' => ['label' => 'From', 'all' => 'Everywhere', 'sql' => 'activities.source', 'options' => self::SOURCES],
-            'organisation' => $this->hasOrganisations() && count($scope->organisationIds) > 1
-                ? ['label' => 'Organisation', 'all' => 'All organisations', 'sql' => 'organisations.uid',
-                    'options' => DB::table('organisations')->whereIn('id', $scope->organisationIds)->orderBy('name')->pluck('name', 'uid')->all()]
-                : null,
-        ]);
+        ];
     }
 
     public function totals(): array

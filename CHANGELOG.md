@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed (24 Dec): the organisation is chosen only at the top
+- **The Activity report has no Organisation filter any more**: with one organisation chosen at the top it shows that one, with *All organisations* every one, and the Organisation column says which.
+
 ### Added (22 Dec): updating the database
 - **`SchemaHardening::addColumns()`** adds only the columns a table doesn't have yet, so a migration can run again after it stopped halfway. `Testing\StopsMigrations` tests that.
 
