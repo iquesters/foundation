@@ -201,7 +201,8 @@ class BusinessEntityController extends Controller
                         'name' => $f['name'],
                         'label' => $f['label'] ?? Str::headline($f['name']),
                         'type' => $f['type'] ?? 'string',
-                        'system' => in_array($f['name'], BusinessEntityDefinition::SYSTEM_COLUMNS, true),
+                        // A status that names its list can be chosen, as in BusinessEntityDefinitionValidator.
+                        'system' => in_array($f['name'], BusinessEntityDefinition::SYSTEM_COLUMNS, true) && ! ($f['name'] === 'status' && ! empty($f['master_data'])),
                     ], BusinessEntityDefinitionValidator::mainFields($entity))),
                     'meta_fields' => array_values(array_map(fn ($f) => [
                         'meta_key' => $f['meta_key'],

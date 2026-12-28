@@ -5,11 +5,17 @@ namespace Iquesters\Foundation\Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Database\Seeders\BaseSeeder;
+use Iquesters\Foundation\Http\Controllers\BusinessEntityController;
 use Iquesters\Foundation\Models\Activity;
+use Iquesters\Foundation\Models\Entity;
 use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\Models\Module;
+use Iquesters\Foundation\Services\FormSchemaGenerator;
+use Iquesters\Foundation\Services\Schema\EntitySchemaService;
 use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\Support\PersonalData;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Tests\Fixtures\Talk;
 use Iquesters\Foundation\Tests\Fixtures\TalkDemo;
 use Iquesters\Foundation\Tests\TestCase;
@@ -114,6 +120,37 @@ class MasterListIdTest extends TestCase
         EntityDefinitions::forget();
 
         $this->assertSame(['planned'], array_column(app(PersonalData::class)->of($user->id)['Talks'], 'Status'));
+    }
+
+    public function test_the_admin_screens_keep_and_offer_the_list_of_a_status(): void
+    {
+        $this->talkDemo();
+        $this->actingAs($this->makeUser('super-admin'));
+        $talks = Entity::where('table_name', 'talks')->sole();
+        $module = Module::create(['uid' => Uid::makeFor('modules'), 'name' => 'talks', 'description' => 'Talks', 'status' => 'active']);
+
+        // The builder: a part's status can be ticked where it names its list.
+        $of = fn (string $table) => collect(app(BusinessEntityController::class)->create()->getData()['entities'])->firstWhere('table', $table)['fields'];
+        $this->assertSame([false], collect($of('talks'))->where('name', 'status')->pluck('system')->all());
+
+        // The entity screen: saved with another description, its lists are as before.
+        // The form and table schemas are models of iquesters/user-interface.
+        $this->mock(EntitySchemaService::class)->shouldReceive('syncFormSchema')->once()->withArgs(fn ($entity, array $fields) => $fields['kind']['master_data'] === 'talk_status');
+        $status = $talks->fields['status'];
+        $talks->update(['fields' => ['kind' => ['name' => 'kind', 'type' => 'bigint', 'label' => 'Kind', 'master_data' => 'talk_status']] + $talks->fields]);
+        $this->put("/entity/entities/{$talks->uid}", ['entity_name' => 'talks', 'ref_module' => $module->id, 'desc' => 'All talks', 'fields' => json_encode([
+            ['name' => 'kind', 'type' => 'integer', 'label' => 'Kind', 'input_type' => 'number'],
+            ['name' => 'title', 'type' => 'string', 'label' => 'Title', 'input_type' => 'text'],
+        ])])->assertRedirect();
+        $this->assertNull(session('error'));
+        $saved = $talks->fresh();
+        $this->assertSame(['All talks', 'talk_status'], [$saved->desc, $saved->fields['kind']['master_data']]);
+        $this->assertEquals($status, $saved->fields['status']);
+        $this->assertArrayNotHasKey('master_data', $saved->fields['title']);
+
+        // A generated form offers the list, not a number.
+        [$field, $title] = app(FormSchemaGenerator::class)->formFields([$status + ['input_type' => 'number'], $saved->fields['title']], false);
+        $this->assertSame(['select', ['master_data' => 'talk_status', 'exclude' => ['deleted']], 'text'], [$field['type'], $field['optionsFrom'], $title['type']]);
     }
 
     public function test_an_admin_changes_the_name_of_a_status_not_its_key_and_cannot_delete_it(): void

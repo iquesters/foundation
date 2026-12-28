@@ -211,8 +211,8 @@ class EntityController extends Controller
             if ($isPublished) {
                 $allFields = $entity->fields;
             } else {
-                $processedCustomFields = $this->processCustomFields($validated['fields']);
-                $allFields = $this->mergeSystemAndCustomFields($processedCustomFields);
+                $processedCustomFields = $this->keepMasterLists($this->processCustomFields($validated['fields']), $entity->fields);
+                $allFields = $this->keepMasterLists($this->mergeSystemAndCustomFields($processedCustomFields), $entity->fields);
             }
 
             // Meta fields are always editable
@@ -456,6 +456,19 @@ class EntityController extends Controller
     private function mergeSystemAndCustomFields($customFields)
     {
         return array_merge($this->getSystemFields(), $customFields);
+    }
+
+    /** Which master data list a column holds is said by the module's seeder, not on this screen: as it was. */
+    private function keepMasterLists(array $fields, ?array $current): array
+    {
+        foreach ($current ?? [] as $field) {
+            $name = $field['name'] ?? '';
+            if (! empty($field['master_data']) && isset($fields[$name])) {
+                $fields[$name] = $name === 'status' ? $field : ['master_data' => $field['master_data']] + $fields[$name];
+            }
+        }
+
+        return $fields;
     }
 
     private function normalizeFieldDefault(mixed $default, string $fieldType): mixed

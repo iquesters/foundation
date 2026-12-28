@@ -16,7 +16,8 @@ use Iquesters\Foundation\System\Traits\Loggable;
 /**
  * Writes the history of one save (Services\Records\RecordHistory): its entries in the activity
  * log, and the module's own history records, with the person and the time of the save. All of it or
- * nothing, and once, also when the job runs twice.
+ * nothing, and once, also when the job runs twice. Only a change of a history record that is there
+ * already is written again, see RecordHistory::change().
  *
  * In the normal queue, which every worker serves; BaseJob gives each class a queue of its own.
  * Nobody is signed in there, so it isn't limited to someone's organisations: RecordHistory checked

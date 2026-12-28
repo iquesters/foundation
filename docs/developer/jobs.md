@@ -49,7 +49,7 @@ All platform jobs extend a shared base:
 
 ### RecordHistoryJob
 
-Writes the history of a save through the entity API or a business entity (see *History* in `entity-api.md`): the activity log entries and the module's own history records, all or nothing, and once also when it runs twice.
+Writes the history of a save through the entity API or a business entity (see *History* in `entity-api.md`): the activity log entries and the module's own history records, all or nothing, and once also when it runs twice. Only a change of a history record that is there already is written again, see `change()` in `entity-api.md`.
 
 * It is in the normal queue (`default`), not in a queue of its own as with `BaseJob`.
 * **A worker must serve that queue** (`php artisan queue:work`), else the history waits there. With `QUEUE_CONNECTION=sync` it is written during the request.
