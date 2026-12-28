@@ -55,6 +55,15 @@ return new class extends Migration
             $authors($table);
         });
 
+        // The history of an organisation: only people of that one may write it.
+        Schema::create('hall_runs', function (Blueprint $table) use ($authors) {
+            $table->id();
+            $table->char('uid', 36)->unique();
+            $table->unsignedBigInteger('organisation_id');
+            $table->foreignId('status')->constrained('master_data')->restrictOnDelete();
+            $authors($table);
+        });
+
         foreach (['talk_metas' => 'talks', 'talk_change_metas' => 'talk_changes'] as $name => $of) {
             Schema::create($name, function (Blueprint $table) use ($authors, $of) {
                 $table->id();
@@ -70,7 +79,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['talk_change_metas', 'talk_metas', 'talk_change_rows', 'talk_changes', 'talks', 'halls'] as $table) {
+        foreach (['hall_runs', 'talk_change_metas', 'talk_metas', 'talk_change_rows', 'talk_changes', 'talks', 'halls'] as $table) {
             Schema::dropIfExists($table);
         }
     }

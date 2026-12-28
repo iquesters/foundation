@@ -144,6 +144,8 @@ A module says in its seeder which column uses which list:
 ```
 
 - The field definition gets `"master_data": "event_agenda_session_status"`. A payload value must be one of the list's active keys, else `422`.
+- `deleted` can't be sent as a `status`: `422` at the field. Use the delete action, which also saves who and when.
+- A new record without a `status` gets `active`, also where the column may not be empty. Where its list has no `active` choice and the column may not be empty, it must be sent.
 - A `status` column that is a number and names no list uses `entity_status` (`active`, `inactive`, `deleted`). So do meta tables.
 - A payload may set `status` only where its definition names the list. In every other table `status` stays managed by the API.
 - A list the code works with is locked: `MasterList::define(..., locked: true)`. An admin can change its names on the master data screen, not its keys, and can't add, move or delete a choice.
@@ -192,7 +194,7 @@ $uid = $history->record('event-agenda-session-run', ['run__action' => 'started']
 $history->change('event-agenda-session-run', $uid, ['run__undone' => 1]);                        // the same record later
 ```
 
-`record()` and `change()` save through a business entity, by the same person and with the time of the save.
+`record()` and `change()` save through a business entity, by the same person and with the time of the save. The job has nobody signed in, so it isn't limited to someone's organisations. An `organisation_id` you give is checked at once instead: one the person has no access to refuses the save (`400`). `change()` can't check whose record the `uid` is: do that yourself.
 
 ## Type Handling
 - Main-field and meta-field types are resolved from the entity definition, not trusted from the frontend payload.

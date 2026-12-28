@@ -63,7 +63,7 @@ A key that is not sent leaves that part unchanged.
 
 **Writes** run in one transaction, in link order: `belongs_to` parts first, then the part pointing at them, then `has_one` parts, then lists of rows and pivots. If any part fails, nothing is saved. `Events\BusinessEntityRecordSaved` is dispatched after the outermost transaction committed.
 
-**Status:** a part's `status` can be a field when its entity names the master data list (see `entity-api.md`). It is sent and answered as the word.
+**Status:** a part's `status` can be a field when its entity names the master data list (see `entity-api.md`). It is sent and answered as the word. `deleted` can't be sent (`422`): use the delete action, or take the row out of its list.
 
 **History:** one queued job writes it, with an entry for every record of the save that was made, changed or deleted. Rows and parts without an organisation get the root's. A changed many-to-many reference is an entry of its parent, with the names before and after. **It needs a queue worker**, see `jobs.md`.
 

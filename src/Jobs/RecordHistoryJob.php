@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\System\Traits\Loggable;
 
@@ -18,6 +19,8 @@ use Iquesters\Foundation\System\Traits\Loggable;
  * nothing, and once, also when the job runs twice.
  *
  * In the normal queue, which every worker serves; BaseJob gives each class a queue of its own.
+ * Nobody is signed in there, so it isn't limited to someone's organisations: RecordHistory checked
+ * the organisation when the person saved.
  */
 class RecordHistoryJob implements ShouldQueue
 {
@@ -44,11 +47,11 @@ class RecordHistoryJob implements ShouldQueue
     public function handle(BusinessEntityRecords $business): void
     {
         DB::transaction(function () use ($business) {
-            Author::during($this->userId, Carbon::parse($this->at), function () use ($business) {
+            Author::during($this->userId, Carbon::parse($this->at), fn () => EntityScope::withoutActor(function () use ($business) {
                 foreach ($this->records as $record) {
                     $this->write($business, $record);
                 }
-            });
+            }));
             ActivityLog::writeOnce($this->entries);
         });
     }

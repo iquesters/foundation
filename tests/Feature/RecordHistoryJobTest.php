@@ -5,9 +5,11 @@ namespace Iquesters\Foundation\Tests\Feature;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Iquesters\Foundation\Contracts\EntityScopeResolver;
 use Iquesters\Foundation\Jobs\RecordHistoryJob;
 use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Services\Records\RecordHistory;
 use Iquesters\Foundation\Services\Records\RecordRulesRegistry;
 use Iquesters\Foundation\Support\Author;
@@ -151,6 +153,60 @@ class RecordHistoryJobTest extends TestCase
         $history->change('talk-change', $change->uid, ['change__status' => 'inactive']);
         $history->queue();
         $this->assertSame(MasterList::id('entity_status', 'inactive'), (int) DB::table('talk_changes')->sole()->status);
+    }
+
+    /** As in iquesters/organisation: a signed-in person has organisation 7, and nobody has none. */
+    private function organisationSeven(): void
+    {
+        $this->app->instance('organisation-seven', new class implements EntityScopeResolver
+        {
+            public function resolveAllowedIds(string $column): ?array
+            {
+                return auth()->check() ? [7] : [];
+            }
+        });
+        $this->app->tag('organisation-seven', 'entity-scope-resolvers');
+    }
+
+    private function assertScoped(): void
+    {
+        $this->assertThrows(fn () => app(EntityScope::class)->assertWritePayloadInScope(['organisation_id' => 7]), \InvalidArgumentException::class);
+    }
+
+    public function test_the_worker_writes_the_history_of_an_organisation_with_nobody_signed_in(): void
+    {
+        $this->useDatabaseQueue();
+        $this->organisationSeven();
+        $history = new RecordHistory;
+        $uid = $history->record('hall-run', ['run__organisation_id' => 7, 'run__status' => 'active']);
+        $history->change('hall-run', $uid, ['run__status' => 'inactive']);
+        $history->queue();
+        $this->work();
+
+        $this->assertDatabaseHas('hall_runs', ['uid' => $uid, 'organisation_id' => 7, 'status' => MasterList::id('entity_status', 'inactive'), 'created_by' => $this->host->id]);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertScoped(); // only while the job runs
+
+        // Also after one that fails.
+        $broken = new RecordHistoryJob([], [['slug' => 'gone', 'uid' => $uid, 'new' => true, 'payload' => []]], $this->host->id, '2027-01-03 05:55:00');
+        $this->assertThrows(fn () => app()->call([$broken, 'handle']), \RuntimeException::class, 'Business entity gone not found');
+        $this->assertScoped();
+    }
+
+    public function test_the_organisation_of_a_history_is_checked_while_the_person_is_signed_in(): void
+    {
+        $this->organisationSeven();
+        $words = 'You do not have access to the specified organisation_id.';
+        $history = new RecordHistory;
+        $this->assertThrows(fn () => $history->record('hall-run', ['run__organisation_id' => 8]), \InvalidArgumentException::class, $words);
+        $this->assertThrows(fn () => $history->record('hall-run', ['runs' => [['organisation_id' => 7], ['organisation_id' => 8]]]), \InvalidArgumentException::class, $words);
+        $this->assertThrows(fn () => $history->change('hall-run', 'x', ['run__organisation_id' => 8]), \InvalidArgumentException::class, $words);
+
+        // The system itself (a command, a payment that comes in): any organisation.
+        app('auth')->forgetGuards();
+        $uid = $history->record('hall-run', ['run__organisation_id' => 8, 'run__status' => 'active']);
+        $history->queue();
+        $this->assertDatabaseHas('hall_runs', ['uid' => $uid, 'organisation_id' => 8, 'created_by' => Author::SYSTEM]);
     }
 
     public function test_history_that_cannot_be_queued_or_written_never_breaks_the_save(): void

@@ -40,6 +40,10 @@ trait TalkDemo
             'before_starts_at' => ['type' => 'datetime'],
             'after_starts_at' => ['type' => 'datetime'],
         ]);
+        $this->talkEntity('hall_runs', [
+            'organisation_id' => ['type' => 'bigint', 'required' => true, 'nullable' => false],
+            'status' => ['type' => 'bigint', 'master_data' => 'entity_status'],
+        ]);
         EntityDefinitions::forget();
 
         $entities = app(BusinessEntityService::class);
@@ -52,6 +56,9 @@ trait TalkDemo
             ['alias' => 'change', 'entity' => 'talk_changes', 'fields' => ['hall_id', 'status'], 'meta_fields' => ['later']],
             ['alias' => 'rows', 'entity' => 'talk_change_rows', 'fields' => ['talk_id', 'before_starts_at', 'after_starts_at'],
                 'link' => ['type' => 'has_many', 'to' => 'change', 'foreign_key' => 'change_id']],
+        ]]);
+        $entities->create(['name' => 'Hall run'], ['version' => 2, 'parts' => [
+            ['alias' => 'run', 'entity' => 'hall_runs', 'fields' => ['organisation_id', 'status']],
         ]]);
 
         $this->hall = Uid::make();

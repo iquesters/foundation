@@ -4,8 +4,10 @@ namespace Iquesters\Foundation\Services\Records;
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Jobs\RecordHistoryJob;
+use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\LogMask;
@@ -74,21 +76,27 @@ final class RecordHistory
 
     /**
      * A history in the module's own tables: the job makes this record through a business entity,
-     * by the same person and with the time of this save. Give ids, no personal values.
+     * by the same person and with the time of this save. Give ids, no personal values. An
+     * organisation_id this person has no access to refuses the save.
      *
      * @return string the uid it will have
      */
     public function record(string $businessEntity, array $payload): string
     {
+        self::assertInScope($payload);
         $uid = Uid::make();
         $this->records[] = ['slug' => $businessEntity, 'uid' => $uid, 'new' => true, 'payload' => $payload];
 
         return $uid;
     }
 
-    /** The same for a record of that history that is there already, e.g. a press that is undone. */
+    /**
+     * The same for a record of that history that is there already, e.g. a press that is undone.
+     * The module has checked whose it is: it may still be in the queue, so that can't be done here.
+     */
     public function change(string $businessEntity, string $uid, array $payload): void
     {
+        self::assertInScope($payload);
         $this->records[] = ['slug' => $businessEntity, 'uid' => $uid, 'new' => false, 'payload' => $payload];
     }
 
@@ -117,6 +125,23 @@ final class RecordHistory
                 self::logError('The history of a save was not queued', ['error' => $e->getMessage()]);
             }
         });
+    }
+
+    /** The job doesn't know what this person may do, so it is checked now. Nobody signed in: the system itself. */
+    private static function assertInScope(array $payload): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+        foreach ($payload as $key => $value) {
+            if ($key === 'meta') {
+                continue;
+            }
+            // "run__organisation_id", or "organisation_id" in a list of rows.
+            is_array($value)
+                ? self::assertInScope($value)
+                : app(EntityScope::class)->assertWritePayloadInScope([Str::afterLast((string) $key, '__') => $value]);
+        }
     }
 
     private function note(string $action, string $table, object $record, array $details = []): void

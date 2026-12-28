@@ -4,8 +4,11 @@ namespace Iquesters\Foundation\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Database\Seeders\BaseSeeder;
 use Iquesters\Foundation\Events\BusinessEntityRecordSaved;
+use Iquesters\Foundation\Jobs\RecordHistoryJob;
 use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
 use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityService;
@@ -204,6 +207,76 @@ class RecordRulesTest extends TestCase
         $this->registerDemoEntities();
         $uid = $this->postJson(self::API.'/entity/store/customers', ['name' => 'Asha', 'status' => 'deleted'])->assertCreated()->json('response_schema.data.uid');
         $this->assertDatabaseHas('customers', ['uid' => $uid, 'status' => 'active']);
+    }
+
+    public function test_deleted_is_not_a_status_to_save_but_an_action(): void
+    {
+        DB::table('entities')->whereIn('table_name', ['talks', 'talk_changes', 'talk_change_rows', 'halls'])->update(['api_writes' => true]);
+        $this->actAs('super-admin');
+        $hallId = $this->talk('Panel')->hall_id;
+        $words = 'A record is deleted with the delete action, not by its status.';
+        $changes = self::API.'/business-entity/%s/talk-change';
+
+        $uid = $this->postJson(sprintf($changes, 'store'), ['change__hall_id' => $hallId, 'change__status' => 'active'])->assertCreated()->json('response_schema.data.uid');
+        $this->putJson(sprintf($changes, 'update')."/{$uid}", ['change__status' => 'deleted'])->assertStatus(422)
+            ->assertJsonPath('response_schema.errors', ['change__status' => [$words]]);
+        $this->postJson(sprintf($changes, 'store'), ['change__hall_id' => $hallId, 'change__status' => 'deleted'])->assertStatus(422)
+            ->assertJsonPath('response_schema.errors', ['change__status' => [$words]]);
+        $this->putJson(self::API."/entity/update/talk_changes/{$uid}", ['status' => 'deleted'])->assertStatus(422)
+            ->assertJsonPath('response_schema.errors', ['status' => [$words]]);
+        // A row of a list, and a list that has no "deleted".
+        $this->putJson(self::API."/business-entity/update/hall-talks/{$this->hall}", ['talks' => [['uid' => $this->talks['Panel'], 'status' => 'deleted']]])->assertStatus(422)
+            ->assertJsonPath('response_schema.errors', ['talks' => ['Row 1: '.$words]]);
+
+        // A module's own code, and the job that writes a history, hear the same.
+        $this->assertThrows(fn () => app(BusinessEntityRecords::class)->save('talk-change', $uid, ['change__status' => 'deleted']), ValidationException::class, $words);
+        $job = new RecordHistoryJob([], [['slug' => 'talk-change', 'uid' => $uid, 'new' => false, 'payload' => ['change__status' => 'deleted']]], 0, '2027-01-03 05:55:00');
+        $this->assertThrows(fn () => app()->call([$job, 'handle']), ValidationException::class, $words);
+        $this->assertSame([MasterList::id('entity_status', 'active')], DB::table('talk_changes')->pluck('status')->map('intval')->all());
+
+        $this->deleteJson(sprintf($changes, 'delete')."/{$uid}")->assertOk();
+        $this->assertDatabaseHas('talk_changes', ['uid' => $uid, 'status' => MasterList::id('entity_status', 'deleted')]);
+    }
+
+    public function test_a_new_record_without_a_status_is_active_where_its_list_has_that(): void
+    {
+        $this->actAs('super-admin');
+        $store = self::API.'/entity/store/talk_changes';
+        $hallId = $this->talk('Panel')->hall_id;
+
+        $this->seedTalkChanges('entity_status');
+        $uid = $this->postJson($store, ['hall_id' => $hallId])->assertCreated()->assertJsonPath('response_schema.data.status', 'active')->json('response_schema.data.uid');
+        $this->assertDatabaseHas('talk_changes', ['uid' => $uid, 'status' => MasterList::id('entity_status', 'active')]);
+        $this->postJson($store, ['hall_id' => $hallId, 'status' => 'inactive'])->assertCreated()->assertJsonPath('response_schema.data.status', 'inactive');
+        $this->postJson($store, ['hall_id' => $hallId, 'status' => ''])->assertStatus(422)->assertJsonStructure(['response_schema' => ['errors' => ['status']]]);
+    }
+
+    public function test_a_new_record_must_have_a_status_where_its_list_has_no_active(): void
+    {
+        $this->actAs('super-admin');
+        $this->seedTalkChanges('talk_status');
+        $this->postJson(self::API.'/entity/store/talk_changes', ['hall_id' => $this->talk('Panel')->hall_id])
+            ->assertStatus(422)->assertJsonPath('response_schema.errors', ['status' => ['The status field is required.']]);
+    }
+
+    /** As a module's seeder: the fields come from the table, where the status may not be empty. */
+    private function seedTalkChanges(string $list): void
+    {
+        DB::table('entities')->where('table_name', 'talk_changes')->delete();
+        (new class($list) extends BaseSeeder
+        {
+            protected string $moduleName = 'demo';
+
+            protected string $description = 'Demo';
+
+            public function __construct(string $list)
+            {
+                $this->entities = ['talk_changes' => ['table_name' => 'talk_changes', 'fields' => [], 'meta_fields' => [], 'lists' => ['status' => $list], 'api_writes' => true]];
+            }
+
+            protected function seedCustom(): void {}
+        })->run();
+        $this->assertTrue(json_decode(DB::table('entities')->where('table_name', 'talk_changes')->value('fields'), true)['status']['required']);
     }
 
     public function test_the_log_has_the_old_and_new_values_and_nothing_about_a_person(): void

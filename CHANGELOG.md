@@ -14,11 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - **A row of a table without a `status` can be deleted** through the entity API where the module's own rules allow it; everywhere else it is refused, as before.
 - **`BusinessEntityRecords::save()`** for a module's own code.
 - **`"rows": "sent"`** in the link of a list: only the rows sent are changed, `"remove": true` removes one.
-- **A status can be a master data id** (a number). The API takes and gives the word; `'lists'` in an entity's seeder names the list, models use `Casts\MasterStatus`, and `MasterList::id()` / `keyOf()` translate. New list `entity_status` (active, inactive, deleted).
+- **A status can be a master data id** (a number). The API takes and gives the word; `'lists'` in an entity's seeder names the list, models use `Casts\MasterStatus`, and `MasterList::id()` / `keyOf()` translate. New list `entity_status` (active, inactive, deleted). `deleted` can't be sent as a status (`422`): that is the delete action. A new record without a status is `active`.
 - **Locked lists** (`MasterList::define(..., locked: true)`): on the master data screen only the name can change, not the key, and nothing can be added, moved there or deleted.
 
 ### Changed (28 Dec)
-- **The history of the entity API and of business entities is written by a queued job** (`RecordHistoryJob`), so nobody waits for it. **A queue worker must run**; with `QUEUE_CONNECTION=database` the `jobs` table must exist. A change now has the old and the new value of each field, personal ones hidden. No entry when nothing changed, and none for the users table (user-management records those).
+- **The history of the entity API and of business entities is written by a queued job** (`RecordHistoryJob`), so nobody waits for it. **A queue worker must run**; with `QUEUE_CONNECTION=database` the `jobs` table must exist. A change now has the old and the new value of each field, personal ones hidden. The job isn't limited to someone's organisations; an `organisation_id` in a module's own history is checked while the person is signed in. No entry when nothing changed, and none for the users table (user-management records those).
 - **Changed constructors:** `EntityPresenter` takes an `EntitySchemaResolver`, `BusinessEntityRecords` a `RecordSaver` as its last argument. Take them from the container (`app(EntityPresenter::class)`), not with `new`.
 - `BusinessEntityRecordSaved` goes out after the outermost transaction committed.
 - A row whose status list has no `deleted` is really deleted.
