@@ -83,7 +83,7 @@ class LogLevelTest extends TestCase
             'nested' => ['buyer_phone' => '******3210'],
         ], LogMask::context([
             'user_id' => 5,
-            'email' => 'rahul@example.com',
+            'email' => 'rahul@gmail.com',
             'phone' => '98765 43210',
             'password' => 'secret1',
             'sanctum_token' => '1|abc',
@@ -97,7 +97,7 @@ class LogLevelTest extends TestCase
     {
         $this->assertSame(
             ['name' => '(text, 9)', 'code' => '(text, 6)', 'veg' => '(number)', 'agree' => true, 'note' => null, 'people' => [['email' => '(text, 15)']], 'password' => '***'],
-            LogMask::input(['name' => 'Rahul Das', 'code' => '123456', 'veg' => 2, 'agree' => true, 'note' => null, 'people' => [['email' => 'rahul@example.com']], 'password' => 'x']),
+            LogMask::input(['name' => 'Rahul Das', 'code' => '123456', 'veg' => 2, 'agree' => true, 'note' => null, 'people' => [['email' => 'rahul@gmail.com']], 'password' => 'x']),
         );
     }
 
