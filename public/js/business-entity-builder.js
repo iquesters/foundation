@@ -86,6 +86,7 @@
                 morph_type: String(link.morph_type || ''),
                 morph_class: String(link.morph_class || ''),
                 label_column: String(link.label_column || ''),
+                rows: String(link.rows || ''),
                 pivot: {
                     table: String(link.pivot?.table || ''),
                     foreign_pivot_key: String(link.pivot?.foreign_pivot_key || ''),
@@ -150,6 +151,8 @@
 
             if (type.morph && link.morph_class) out.morph_class = link.morph_class;
             if (link.mode === 'reference' && link.label_column) out.label_column = link.label_column;
+            // Kept as the module set it: without it a save deletes every row that isn't sent.
+            if (link.rows === 'sent' && link.mode === 'compose' && type.cardinality === 'many') out.rows = 'sent';
 
             return out;
         }

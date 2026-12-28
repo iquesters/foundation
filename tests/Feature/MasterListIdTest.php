@@ -7,7 +7,9 @@ use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Database\Seeders\BaseSeeder;
 use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Support\PersonalData;
 use Iquesters\Foundation\Tests\Fixtures\Talk;
 use Iquesters\Foundation\Tests\Fixtures\TalkDemo;
 use Iquesters\Foundation\Tests\TestCase;
@@ -101,6 +103,17 @@ class MasterListIdTest extends TestCase
         $word->setMetas(['icon' => 'leaf', 'sort' => 1]);
         $word->metas()->where('meta_key', 'sort')->update(['status' => 'deleted']);
         $this->assertSame(['icon' => 'leaf'], $word->metaValues());
+    }
+
+    public function test_a_persons_own_data_shows_the_word_not_the_id(): void
+    {
+        $this->talkDemo();
+        $user = $this->makeUser();
+        DB::table('entities')->where('table_name', 'talks')->update(['person_column' => 'created_by']);
+        DB::table('talks')->where('uid', $this->talks['Panel'])->update(['created_by' => $user->id]);
+        EntityDefinitions::forget();
+
+        $this->assertSame(['planned'], array_column(app(PersonalData::class)->of($user->id)['Talks'], 'Status'));
     }
 
     public function test_an_admin_changes_the_name_of_a_status_not_its_key_and_cannot_delete_it(): void
