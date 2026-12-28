@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\System\Traits\Loggable;
@@ -74,13 +75,25 @@ class RecordHistoryJob implements ShouldQueue
 
         if (! $record['new']) {
             // Tried again after a later change was written: that one stays.
-            $changed = DB::table($definition->root()['table'])->where('uid', $record['uid'])->lockForUpdate()->value('updated_at');
+            $table = $definition->root()['table'];
+            $root = DB::table($table)->where('uid', $record['uid']);
+            $timed = $this->schema()->hasColumn($table, 'updated_at');
+            $changed = $timed ? (clone $root)->lockForUpdate()->value('updated_at') : null;
             if ($changed !== null && Carbon::parse($changed)->gt(Carbon::parse($this->at))) {
                 return;
             }
             $business->update($definition, $record['uid'], $payload, $meta, trusted: true);
+            // Also where only rows of a list changed: by this time an older one knows that it is.
+            if ($timed) {
+                $root->update(['updated_at' => $this->at] + ($this->schema()->hasColumn($table, 'updated_by') ? ['updated_by' => $this->userId] : []));
+            }
         } elseif (! $business->find($definition, $record['uid'])) {
             $business->create($definition, $payload, $meta, trusted: true, uid: $record['uid']);
         }
+    }
+
+    private function schema(): EntitySchemaResolver
+    {
+        return app(EntitySchemaResolver::class);
     }
 }

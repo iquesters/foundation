@@ -213,6 +213,12 @@ class MasterListIdTest extends TestCase
 
             protected array $entities = [
                 'talks' => ['table_name' => 'talks', 'fields' => [], 'meta_fields' => [], 'personal' => ['speaker'], 'lists' => ['status' => 'talk_status'], 'api_writes' => false],
+                // With its fields written out.
+                'halls' => ['table_name' => 'halls', 'fields' => [
+                    'name' => ['name' => 'name', 'type' => 'string', 'label' => 'Name'],
+                    'status' => ['name' => 'status', 'type' => 'bigint', 'label' => 'Status'],
+                    'kind' => ['name' => 'kind', 'type' => 'bigint', 'label' => 'Kind', 'master_data' => 'hall_kind'],
+                ], 'meta_fields' => [], 'lists' => ['status' => 'talk_status', 'kind' => 'talk_status', 'gone' => 'talk_status'], 'api_writes' => false],
             ];
 
             protected function seedCustom(): void {}
@@ -222,5 +228,10 @@ class MasterListIdTest extends TestCase
         $this->assertSame('talk_status', $fields['status']['master_data']);
         $this->assertArrayNotHasKey('master_data', $fields['title']);
         $this->assertTrue($fields['speaker']['personal']);
+
+        $fields = json_decode(DB::table('entities')->where('table_name', 'halls')->value('fields'), true);
+        $this->assertSame(['name', 'status', 'kind'], array_keys($fields));
+        $this->assertSame(['talk_status', 'hall_kind'], [$fields['status']['master_data'], $fields['kind']['master_data']]);
+        $this->assertArrayNotHasKey('master_data', $fields['name']);
     }
 }

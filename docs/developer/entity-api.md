@@ -194,7 +194,7 @@ $uid = $history->record('event-agenda-session-run', ['run__action' => 'started']
 $history->change('event-agenda-session-run', $uid, ['run__undone' => 1]);                        // the same record later
 ```
 
-`record()` and `change()` save through a business entity, by the same person and with the time of the save. The job has nobody signed in, so it isn't limited to someone's organisations. An `organisation_id` you give is checked at once instead: one the person has no access to refuses the save (`400`). `change()` can't check whose record the `uid` is: do that yourself. The last change wins: one that is tried again after a later one was written is left out as a whole. It may be written twice, so give rows with their `uid`.
+`record()` and `change()` save through a business entity, by the same person and with the time of the save. The job has nobody signed in, so it isn't limited to someone's organisations. An `organisation_id` you give is checked at once instead: one the person has no access to refuses the save (`400`). `change()` can't check whose record the `uid` is: do that yourself. The last change wins, to the second: one that is tried again after a later one was written is left out as a whole. It may be written twice, so give rows with their `uid`.
 
 ## Type Handling
 - Main-field and meta-field types are resolved from the entity definition, not trusted from the frontend payload.

@@ -93,8 +93,8 @@ final class RecordHistory
     /**
      * The same for a record of that history that is there already, e.g. a press that is undone.
      * The module has checked whose it is: it may still be in the queue, so that can't be done here.
-     * The last change wins: one that is tried again after a later one was written is left out as a
-     * whole. It may be written twice, so give rows with their uid.
+     * The last change wins, to the second: one that is tried again after a later one was written is
+     * left out as a whole. It may be written twice, so give rows with their uid.
      */
     public function change(string $businessEntity, string $uid, array $payload): void
     {

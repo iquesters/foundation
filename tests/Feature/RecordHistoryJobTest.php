@@ -165,6 +165,27 @@ class RecordHistoryJobTest extends TestCase
         $this->assertSame(MasterList::id('entity_status', 'active'), $status(now()->addMinute()->toDateTimeString()));
     }
 
+    public function test_the_last_change_also_wins_where_only_rows_of_a_list_changed(): void
+    {
+        $this->press('later')->assertOk();
+        $change = DB::table('talk_changes')->sole();
+        $row = DB::table('talk_change_rows')->sole();
+        $by = $this->makeUser('second-host');
+        $write = function (string $after, string $at) use ($change, $row, $by): string {
+            $rows = [['id' => $row->id, 'talk_id' => $row->talk_id, 'after_starts_at' => $after]];
+            app()->call([new RecordHistoryJob([], [['slug' => 'talk-change', 'uid' => $change->uid, 'new' => false, 'payload' => ['rows' => $rows]]], $by->id, $at), 'handle']);
+
+            return DB::table('talk_change_rows')->sole()->after_starts_at;
+        };
+
+        $this->assertSame('2027-01-03 08:00:00', $write('2027-01-03 08:00:00', '2027-01-03 05:57:00'));
+        // One of a minute before, tried again after it.
+        $this->assertSame('2027-01-03 08:00:00', $write('2027-01-03 07:00:00', '2027-01-03 05:56:00'));
+        $saved = DB::table('talk_changes')->sole();
+        $this->assertSame(['2027-01-03 05:57:00', $by->id], [$saved->updated_at, (int) $saved->updated_by]);
+        $this->assertSame('2027-01-03 09:00:00', $write('2027-01-03 09:00:00', '2027-01-03 05:58:00'));
+    }
+
     /** As in iquesters/organisation: a signed-in person has organisation 7, and nobody has none. */
     private function organisationSeven(): void
     {
