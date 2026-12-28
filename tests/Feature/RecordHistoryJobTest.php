@@ -1,0 +1,164 @@
+<?php
+
+namespace Iquesters\Foundation\Tests\Feature;
+
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Iquesters\Foundation\Jobs\RecordHistoryJob;
+use Iquesters\Foundation\Models\Activity;
+use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+use Iquesters\Foundation\Services\Records\RecordHistory;
+use Iquesters\Foundation\Services\Records\RecordRulesRegistry;
+use Iquesters\Foundation\Support\Author;
+use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Tests\Fixtures\TalkDemo;
+use Iquesters\Foundation\Tests\Fixtures\TalkRules;
+use Iquesters\Foundation\Tests\Fixtures\User;
+use Iquesters\Foundation\Tests\TestCase;
+use Laravel\Sanctum\Sanctum;
+
+/** The history of a save is written by one queued job, a moment later: nobody waits for it, and none is lost. */
+class RecordHistoryJobTest extends TestCase
+{
+    use TalkDemo;
+
+    private const REQUEST = 'req_1798955700_oZ9e8ihy';
+
+    private User $host;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->talkDemo();
+        app(RecordRulesRegistry::class)->forBusinessEntity('hall-talks', TalkRules::class);
+        Sanctum::actingAs($this->host = $this->makeUser('hall-host'));
+        Activity::query()->delete();
+        $this->travelTo('2027-01-03 05:55:00');
+    }
+
+    private function press(string $press)
+    {
+        return $this->withHeaders(['User-Agent' => 'Phone', 'X-Request-ID' => self::REQUEST])
+            ->putJson("/api/foundation/v1/business-entity/update/hall-talks/{$this->hall}", ['press' => $press, 'talk' => $this->talks['Panel']]);
+    }
+
+    /** The queue as on the server: a table of the same database, and a worker that comes later. */
+    private function useDatabaseQueue(): void
+    {
+        config(['queue.default' => 'database', 'queue.connections.database.queue' => 'default']);
+    }
+
+    private function work(): void
+    {
+        app('auth')->forgetGuards();
+        Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+    }
+
+    public function test_a_save_puts_one_job_in_the_normal_queue_and_writes_no_history_itself(): void
+    {
+        $this->useDatabaseQueue();
+        $this->press('later')->assertOk();
+
+        $this->assertSame('2027-01-03 06:10:00', DB::table('talks')->where('uid', $this->talks['Panel'])->value('starts_at'));
+        $this->assertSame(['default'], DB::table('jobs')->pluck('queue')->all());
+        $this->assertStringContainsString('RecordHistoryJob', DB::table('jobs')->value('payload'));
+        $this->assertDatabaseCount('activities', 0);
+        $this->assertDatabaseCount('talk_changes', 0);
+    }
+
+    public function test_the_job_goes_in_with_the_save_or_not_at_all(): void
+    {
+        $this->useDatabaseQueue();
+        $this->press('too late')->assertStatus(409);
+        $this->assertDatabaseCount('jobs', 0);
+
+        // Saved, but what is around it fails: neither the save nor its job stays.
+        try {
+            DB::transaction(function () {
+                app(BusinessEntityRecords::class)->save('hall-talks', $this->hall, ['talks' => [['uid' => $this->talks['Panel'], 'status' => 'live']]]);
+                $this->assertDatabaseCount('jobs', 1);
+                throw new \DomainException('stop');
+            });
+        } catch (\DomainException) {
+        }
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame('planned', $this->talk('Panel')->status);
+
+        // Nothing changed: no job.
+        app(BusinessEntityRecords::class)->save('hall-talks', $this->hall, ['talks' => [['uid' => $this->talks['Panel'], 'status' => 'planned']]]);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_the_worker_writes_who_when_and_from_where_of_the_save(): void
+    {
+        $this->useDatabaseQueue();
+        $this->press('later')->assertOk();
+        $this->travelTo('2027-01-03 09:00:00');
+        $this->work();
+
+        $entry = Activity::query()->with('metas')->sole();
+        $this->assertSame(
+            ['demo.talk_moved', $this->host->id, 'halls', $this->hall, 7, self::REQUEST, $this->host->id, '2027-01-03 05:55:00'],
+            [$entry->action, (int) $entry->user_id, $entry->record_type, $entry->record_uid, (int) $entry->organisation_id, $entry->request_id, (int) $entry->created_by, (string) $entry->created_at]
+        );
+        $this->assertSame(['10', 'Phone'], [$entry->getMeta('minutes'), $entry->getMeta('device')]);
+        $this->assertNotNull($entry->getMeta('ip'));
+
+        // The module's own history: by the same person, at the time of the press, without an entry of its own.
+        $change = DB::table('talk_changes')->sole();
+        $this->assertSame([$this->host->id, $this->host->id, '2027-01-03 05:55:00'], [(int) $change->created_by, (int) $change->updated_by, $change->created_at]);
+        $this->assertSame(MasterList::id('entity_status', 'active'), (int) $change->status);
+        $this->assertDatabaseHas('talk_change_metas', ['ref_parent' => $change->id, 'meta_key' => 'later', 'meta_value' => 'move', 'created_by' => $this->host->id]);
+        $this->assertDatabaseHas('talk_change_rows', ['change_id' => $change->id, 'before_starts_at' => '2027-01-03 06:00:00', 'after_starts_at' => '2027-01-03 06:10:00', 'created_by' => $this->host->id]);
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+        $this->assertSame(Author::SYSTEM, Author::current());
+    }
+
+    public function test_run_twice_it_writes_once(): void
+    {
+        Queue::fake();
+        $this->press('later')->assertOk();
+        $job = Queue::pushed(RecordHistoryJob::class)->sole();
+
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']);
+        $this->assertDatabaseCount('activities', 1);
+        $this->assertDatabaseCount('talk_changes', 1);
+        $this->assertDatabaseCount('talk_change_rows', 1);
+    }
+
+    public function test_no_value_about_a_person_gets_into_the_queue(): void
+    {
+        Queue::fake();
+        app(BusinessEntityRecords::class)->save('hall-talks', $this->hall, ['talks' => [
+            ['uid' => $this->talks['Panel'], 'speaker' => 'Rahul Sen', 'title' => 'Ask rahul@example.com', 'meta' => ['contact' => 'Rahul at the desk']],
+        ]]);
+
+        $job = serialize(Queue::pushed(RecordHistoryJob::class)->sole());
+        $this->assertStringContainsString('new.speaker', $job);
+        foreach (['Rahul', 'Asha', 'rahul@example.com'] as $personal) {
+            $this->assertStringNotContainsString($personal, $job);
+        }
+    }
+
+    public function test_a_history_that_is_there_already_can_be_changed(): void
+    {
+        $this->press('later')->assertOk(); // the sync queue of the tests: written after the commit
+        $change = DB::table('talk_changes')->sole();
+
+        $history = new RecordHistory;
+        $history->change('talk-change', $change->uid, ['change__status' => 'inactive']);
+        $history->queue();
+        $this->assertSame(MasterList::id('entity_status', 'inactive'), (int) DB::table('talk_changes')->sole()->status);
+    }
+
+    public function test_history_that_cannot_be_queued_or_written_never_breaks_the_save(): void
+    {
+        DB::table('business_entities')->where('slug', 'talk-change')->update(['status' => 'deleted']);
+        $this->press('later')->assertOk();
+
+        $this->assertSame('2027-01-03 06:10:00', DB::table('talks')->where('uid', $this->talks['Panel'])->value('starts_at'));
+        $this->assertDatabaseCount('activities', 0); // all of a job or nothing
+    }
+}

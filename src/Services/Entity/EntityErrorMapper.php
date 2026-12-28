@@ -7,6 +7,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
 use Iquesters\Foundation\Constants\HttpStatusCode;
+use Iquesters\Foundation\Services\Records\RecordRefused;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Throwable;
 
@@ -27,6 +28,7 @@ class EntityErrorMapper
             $e instanceof \InvalidArgumentException => [HttpStatusCode::HTTP_BAD_REQUEST, $e->getMessage(), null],
             $e instanceof UniqueConstraintViolationException,
             $e instanceof QueryException => $this->mapQueryException($e),
+            $e instanceof RecordRefused => [HttpStatusCode::HTTP_CONFLICT, $e->getMessage(), ['code' => $e->reason] + $e->data],
             $e instanceof \RuntimeException => [HttpStatusCode::HTTP_NOT_FOUND, $e->getMessage(), null],
             default => null,
         };

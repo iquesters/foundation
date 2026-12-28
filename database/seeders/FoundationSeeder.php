@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Database\Seeders;
 
+use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\Support\PersonGender;
 use Iquesters\Foundation\Support\Phone;
@@ -342,6 +343,6 @@ class FoundationSeeder extends BaseSeeder
     protected function seedCustom(): void
     {
         // The lists the forms share, with their first choices (an admin's changes stay).
-        MasterList::seed(PersonGender::LIST, Phone::LIST);
+        MasterList::seed(PersonGender::LIST, Phone::LIST, EntityStatus::LIST);
     }
 }

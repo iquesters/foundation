@@ -87,6 +87,7 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 - Sort can target declared main fields.
 - Sort can also target declared meta fields when the meta field type is string-like.
 - Meta sorting is currently limited to string-like field types such as `string`, `varchar`, `text`, and `char`.
+- A master data column is filtered by its key (`status=active`), never by the id in the table. An unknown key finds nothing.
 
 ## Store Flow
 1. Resolve the target table from `{entity_name}` and confirm it exists.
@@ -101,7 +102,8 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 8. Apply system defaults such as `uid`, `status`, `created_by`, `updated_by`, `created_at`, and `updated_at` when those columns exist.
 9. Insert the main row inside a transaction.
 10. Insert meta rows linked by `ref_parent` when a related meta table exists.
-11. Return the created record in the standardized API response format.
+11. Queue the job that writes the history (see History).
+12. Return the created record in the standardized API response format.
 
 ## Update Flow
 1. Resolve the target table from `{entity_name}` and confirm it exists.
@@ -117,15 +119,80 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 9. Apply update audit defaults such as `updated_by` and `updated_at` when those columns exist.
 10. Update the main row inside a transaction.
 11. Upsert meta rows linked by `ref_parent`.
-12. Return the updated record in the standardized API response format.
+12. Queue the job that writes the history (see History).
+13. Return the updated record in the standardized API response format.
 
 ## Delete Flow
 1. Resolve the target table from `{entity_name}` and confirm it exists.
 2. Resolve the incoming `{data_uid}` against the table `uid` column when present, otherwise `id`.
-3. Require a `status` column to support soft delete semantics.
-4. Update the record status to `deleted`.
+3. Require a `status` column to support soft delete semantics. A table without one is refused with `400`, unless the module's own rules allow the delete: then the row is really deleted.
+4. Update the record status to `deleted`. A table whose status list has no `deleted` choice has no such state: its row is really deleted.
 5. Fill `updated_by`, `updated_at`, `deleted_by`, and `deleted_at` when those columns exist.
-6. Return the soft-deleted record in the standardized API response format.
+6. Queue the job that writes the history (see History).
+7. Return the deleted record in the standardized API response format.
+
+## Master Data Columns
+A column can hold the id of a master data row, a number, instead of the word. The API takes and gives the word (the row's key) in payloads, filters and answers; an id never leaves the server.
+
+A module says in its seeder which column uses which list:
+
+```php
+'event_agenda_sessions' => [
+    'fields' => [...],
+    'lists' => ['status' => 'event_agenda_session_status'],
+],
+```
+
+- The field definition gets `"master_data": "event_agenda_session_status"`. A payload value must be one of the list's active keys, else `422`.
+- A `status` column that is a number and names no list uses `entity_status` (`active`, `inactive`, `deleted`). So do meta tables.
+- A payload may set `status` only where its definition names the list. In every other table `status` stays managed by the API.
+- A list the code works with is locked: `MasterList::define(..., locked: true)`. An admin can change its names on the master data screen, not its keys, and can't add, move or delete a choice.
+- A model uses the cast: `'status' => MasterStatus::class.':entity_status'`. Queries, `insert()` and `upsert()` use `MasterList::id('entity_status', 'active')`.
+
+## A Module's Own Rules
+Without rules, a write needs the entity permission. A module can give its own rules for one table (`RecordRules`): who may save, what is saved, what the history says and what the answer is. They work also where the definition has `api_writes` false, and for writes only: reading keeps its permission check.
+
+```php
+// The module's service provider, boot()
+app(RecordRulesRegistry::class)->forTable('events', AgendaLinkRules::class);
+```
+
+| Method | When | What |
+|---|---|---|
+| `allows()` | before anything | May this person do it? No: `404` *Record not found* |
+| `prepare()` | in the transaction, before validation | Returns what to save, in the shape of a normal request. Rows locked here stay locked until it is saved |
+| `history()` | in the transaction, after saving | The module's own words for the history, and its own history tables |
+| `saved()` | after the commit | Returns the answer's data. `new RecordAnswer($data, 'Room saved.')` gives the message people read too; else it is *Record updated successfully* |
+
+`prepare()` refuses a save with `RecordRefused`. Nothing is saved, and the answer is `409`:
+
+```php
+throw new RecordRefused('The agenda changed meanwhile.', 'changed', ['agenda' => $agendaNow]);
+```
+
+```json
+{"message": "The agenda changed meanwhile.", "errors": {"code": "changed", "agenda": {}}}
+```
+
+(`errors` is inside `response_schema`, as with every answer.) Its `code` and data are for the page; the message is for people.
+
+## History
+Every write is recorded in the activity log by one queued job (`Jobs\RecordHistoryJob`), so nobody waits for it: a created or deleted record with its table and uid, a changed one with the old and the new value of each field. Nothing changed: no entry.
+
+- **A queue worker must run**, else the history waits in the queue. See `jobs.md`.
+- Fields marked `personal` (main and meta) are hidden before the job is made, so they are never in the queue.
+- Master data ids are written as words.
+- Writes to the users table make no entry here: user-management records what happens to accounts itself.
+
+In `RecordRules::history()` a module can change that:
+
+```php
+$history->say('event.agenda_session_started', ['event_agenda_sessions', $record->uid], ['late' => 5]);   // one entry instead of the normal ones
+$uid = $history->record('event-agenda-session-run', ['run__action' => 'started']);               // a record in the module's own history tables
+$history->change('event-agenda-session-run', $uid, ['run__undone' => 1]);                        // the same record later
+```
+
+`record()` and `change()` save through a business entity, by the same person and with the time of the save.
 
 ## Type Handling
 - Main-field and meta-field types are resolved from the entity definition, not trusted from the frontend payload.
@@ -138,6 +205,7 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 
 ## Error Handling
 - Duplicate unique constraint violations return `409 Conflict`.
+- A save the module's own rules refuse (`RecordRefused`) returns `409 Conflict` with a `code` in `errors`.
 - Foreign key constraint violations return `409 Conflict`.
 - Not-null constraint violations return `422 Unprocessable Entity`.
 - Invalid request values return `400 Bad Request`.

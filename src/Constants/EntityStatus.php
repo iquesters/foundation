@@ -21,4 +21,9 @@ class EntityStatus
     const EXPIRED = 'expired';
 
     const DRAFT = 'draft';
+
+    /** The master data list of a new table's status, and its choices (Support\MasterList). */
+    const LIST = 'entity_status';
+
+    const NAMES = [self::ACTIVE => 'Active', self::INACTIVE => 'Inactive', self::DELETED => 'Deleted'];
 }

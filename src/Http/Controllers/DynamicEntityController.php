@@ -5,7 +5,7 @@ namespace Iquesters\Foundation\Http\Controllers;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Iquesters\Foundation\Activity\ActivityLog;
+use Illuminate\Support\Arr;
 use Iquesters\Foundation\Constants\EntityListParams;
 use Iquesters\Foundation\Constants\HttpStatusCode;
 use Iquesters\Foundation\Http\Query\ParsesListQuery;
@@ -16,6 +16,10 @@ use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Services\Entity\EntityValidator;
 use Iquesters\Foundation\Services\Entity\EntityValueNormalizer;
+use Iquesters\Foundation\Services\Records\RecordAnswer;
+use Iquesters\Foundation\Services\Records\RecordHistory;
+use Iquesters\Foundation\Services\Records\RecordRulesRegistry;
+use Iquesters\Foundation\Services\Records\RecordSaver;
 use Iquesters\Foundation\Support\EntityPermission;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Foundation\System\Traits\Loggable;
@@ -26,14 +30,13 @@ use Throwable;
  *
  * Each action: permission check (entity.{table}.{action}) -> allowlist
  * (registered entity) -> validate -> normalize -> repository -> presenter.
+ * A write to a table a module gave its own rules for (RecordRules) goes by
+ * those instead of the permission. Its history is written by a queued job.
  */
 class DynamicEntityController extends Controller
 {
     use Loggable;
     use ParsesListQuery;
-
-    /** Request keys that are never treated as column values. */
-    private const RESERVED_PAYLOAD_KEYS = ['_token', '_method', 'meta'];
 
     public function __construct(
         private readonly EntitySchemaResolver $schema,
@@ -43,6 +46,8 @@ class DynamicEntityController extends Controller
         private readonly EntityScope $scope,
         private readonly EntityPresenter $presenter,
         private readonly EntityErrorMapper $errors,
+        private readonly RecordSaver $saver,
+        private readonly RecordRulesRegistry $rules,
     ) {}
 
     public function list(Request $request, string $entity)
@@ -64,7 +69,7 @@ class DynamicEntityController extends Controller
             );
 
             return ApiResponse::paginated(
-                $this->presenter->many($records),
+                $this->presenter->many($records, $entity),
                 $total,
                 $length,
                 (int) floor($offset / $length) + 1,
@@ -90,7 +95,7 @@ class DynamicEntityController extends Controller
                 ]);
             }
 
-            return ApiResponse::success($this->presenter->one($record), 'Request successful');
+            return ApiResponse::success($this->presenter->one($record, $entity), 'Request successful');
         } catch (Throwable $e) {
             return $this->errorResponse($e, $entity, $data_uid);
         }
@@ -99,14 +104,13 @@ class DynamicEntityController extends Controller
     public function store(Request $request, string $entity)
     {
         try {
-            $this->authorizeEntity($entity, 'create');
-            [$mainData, $metaData] = $this->validatedData($request, $entity, false);
+            $answer = RecordAnswer::of($this->save($entity, 'create', null, $this->input($request), function (array $input, RecordHistory $history) use ($entity) {
+                [$mainData, $metaData] = $this->validatedData($input, $entity, false);
 
-            $record = $this->repository->create($entity, $mainData, $metaData);
-            $this->logInfo('Entity record created', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
-            ActivityLog::record('foundation.record_created', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
+                return $this->repository->create($entity, $mainData, $metaData, $history);
+            }), 'Record created successfully');
 
-            return ApiResponse::created($this->presenter->one($record), 'Record created successfully');
+            return ApiResponse::created($answer->data, $answer->message);
         } catch (Throwable $e) {
             return $this->errorResponse($e, $entity);
         }
@@ -115,14 +119,13 @@ class DynamicEntityController extends Controller
     public function update(Request $request, string $entity, string $data_uid)
     {
         try {
-            $this->authorizeEntity($entity, 'update');
-            [$mainData, $metaData] = $this->validatedData($request, $entity, true, $data_uid);
+            $answer = RecordAnswer::of($this->save($entity, 'update', $data_uid, $this->input($request), function (array $input, RecordHistory $history) use ($entity, $data_uid) {
+                [$mainData, $metaData] = $this->validatedData($input, $entity, true, $data_uid);
 
-            $record = $this->repository->update($entity, $data_uid, $mainData, $metaData);
-            $this->logInfo('Entity record updated', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
-            ActivityLog::record('foundation.record_changed', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
+                return $this->repository->update($entity, $data_uid, $mainData, $metaData, $history);
+            }), 'Record updated successfully');
 
-            return ApiResponse::success($this->presenter->one($record), 'Record updated successfully');
+            return ApiResponse::success($answer->data, $answer->message);
         } catch (Throwable $e) {
             return $this->errorResponse($e, $entity, $data_uid);
         }
@@ -131,17 +134,41 @@ class DynamicEntityController extends Controller
     public function delete(string $entity, string $data_uid)
     {
         try {
-            $this->authorizeEntity($entity, 'delete');
-            $this->schema->ensureEntityTableExists($entity);
+            $answer = RecordAnswer::of($this->save($entity, 'delete', $data_uid, [], function (array $input, RecordHistory $history) use ($entity, $data_uid) {
+                $this->schema->ensureEntityTableExists($entity);
 
-            $record = $this->repository->softDelete($entity, $data_uid);
-            $this->logInfo('Entity record deleted', ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
-            ActivityLog::record('foundation.record_deleted', [$entity, (string) ($record->uid ?? $record->id ?? '')]);
+                // Without a status column there is no "deleted": only a module's own rules may delete such a row.
+                return $this->repository->softDelete($entity, $data_uid, $history, orRemove: $this->rules->ofTable($entity) !== null);
+            }), 'Record deleted successfully');
 
-            return ApiResponse::success($this->presenter->one($record), 'Record deleted successfully');
+            return ApiResponse::success($answer->data, $answer->message);
         } catch (Throwable $e) {
             return $this->errorResponse($e, $entity, $data_uid);
         }
+    }
+
+    /**
+     * Save by the module's own rules for this table (RecordRules), else as someone with the permission.
+     *
+     * @param  callable(array, RecordHistory): object  $write
+     * @return mixed the answer's data, or a RecordAnswer of the rules
+     */
+    private function save(string $entity, string $action, ?string $uid, array $input, callable $write): mixed
+    {
+        $rules = $this->rules->ofTable($entity);
+        if (! $rules) {
+            $this->authorizeEntity($entity, $action);
+        }
+
+        $record = $this->saver->run($rules, $action, $uid, $input, $write);
+        $this->logInfo("Entity record {$action}d", ['entity' => $entity, 'record_id' => $record->id ?? null, 'user_id' => auth()->id()]);
+
+        return $rules ? $rules->saved($action, $record) : $this->presenter->one($record, $entity);
+    }
+
+    private function input(Request $request): array
+    {
+        return $request->except(['_token', '_method']);
     }
 
     /**
@@ -161,11 +188,11 @@ class DynamicEntityController extends Controller
      *
      * @return array{0: array, 1: array} [main data, meta data]
      */
-    private function validatedData(Request $request, string $entity, bool $isUpdate, ?string $reference = null): array
+    private function validatedData(array $input, string $entity, bool $isUpdate, ?string $reference = null): array
     {
         $schema = $this->schema->writeSchema($entity);
-        $payload = $request->except(self::RESERVED_PAYLOAD_KEYS);
-        $explicitMeta = $request->input('meta', []);
+        $payload = Arr::except($input, 'meta');
+        $explicitMeta = $input['meta'] ?? [];
 
         $this->validator->validate(
             $entity,

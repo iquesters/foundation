@@ -2,9 +2,7 @@
 
 namespace Iquesters\Foundation\Tests\Feature;
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Tests\TestCase;
 use Laravel\Sanctum\Sanctum;
@@ -14,28 +12,6 @@ class EntityValidationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('members', function (Blueprint $table) {
-            $table->id();
-            $table->ulid('uid')->unique();
-            $table->string('name');
-            $table->string('email')->nullable();
-            $table->string('category')->nullable();
-            $table->string('code')->nullable();
-            $table->integer('batch_year')->nullable();
-            $table->string('status')->default('active');
-            $table->timestamps();
-        });
-        Schema::create('members_metas', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('ref_parent');
-            $table->string('meta_key');
-            $table->longText('meta_value')->nullable();
-            $table->string('status')->default('active');
-            $table->unsignedBigInteger('created_by')->nullable();
-            $table->unsignedBigInteger('updated_by')->nullable();
-            $table->timestamps();
-        });
 
         $fields = [
             'name' => ['name' => 'name', 'type' => 'varchar', 'required' => true, 'nullable' => false, 'maxlength' => 10, 'input_type' => 'text'],
@@ -56,14 +32,6 @@ class EntityValidationTest extends TestCase
         DB::table('entities')->where('id', $entityId)->update(['table_name' => 'members']);
 
         Sanctum::actingAs($this->makeUser('super-admin'));
-    }
-
-    protected function tearDown(): void
-    {
-        Schema::dropIfExists('members_metas');
-        Schema::dropIfExists('members');
-
-        parent::tearDown();
     }
 
     public function test_valid_payload_is_stored(): void

@@ -5,6 +5,7 @@ namespace Iquesters\Foundation\Http\Query;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Iquesters\Foundation\Constants\EntityListParams;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Throwable;
 
@@ -28,12 +29,14 @@ class DynamicEntityListQuery
         EntityListParams::OP_IN,
     ];
 
+    /** @param array<string, string> $masterData column => list, of the columns that hold a master data id */
     public function __construct(
         private Builder $query,
         private string $entity,
         private array $mainFieldDefinitions,
         private array $metaFieldDefinitions,
-        private ?string $metaTable
+        private ?string $metaTable,
+        private array $masterData = [],
     ) {}
 
     /**
@@ -228,12 +231,15 @@ class DynamicEntityListQuery
     private function applyMainColumnFilter(string $field, string $op, mixed $value): void
     {
         $type = $this->mainFieldDefinitions[$field]['type'] ?? 'string';
+        $list = $this->masterData[$field] ?? null;
+        // A master data column: the key in the address, the id in the table (none: no row).
+        $cast = fn (mixed $v) => match (true) {
+            $list === null => $this->castFilterValue($v, $type),
+            default => MasterList::has($list, (string) $v) ? MasterList::id($list, (string) $v) : 0,
+        };
 
         if ($op === EntityListParams::OP_IN) {
-            $values = array_map(
-                fn ($v) => $this->castFilterValue(trim($v), $type),
-                explode(',', (string) $value)
-            );
+            $values = array_map(fn ($v) => $cast(trim($v)), explode(',', (string) $value));
             $this->query->whereIn($field, $values);
 
             return;
@@ -245,7 +251,7 @@ class DynamicEntityListQuery
             return;
         }
 
-        $this->query->where($field, $this->mapOperator($op), $this->castFilterValue($value, $type));
+        $this->query->where($field, $this->mapOperator($op), $cast($value));
     }
 
     private function applyMetaFilter(string $field, string $op, mixed $value): void

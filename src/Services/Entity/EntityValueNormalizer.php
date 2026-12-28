@@ -4,6 +4,7 @@ namespace Iquesters\Foundation\Services\Entity;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Iquesters\Foundation\Support\MasterList;
 use Throwable;
 
 /**
@@ -24,7 +25,12 @@ class EntityValueNormalizer
 
             $definition = $mainDefinitions[$key];
             $this->assertNotEmptyIfRequired($key, $value, $definition);
-            $data[$key] = $this->fromDefinition($key, $value, $definition);
+            $data[$key] = match (true) {
+                empty($definition['master_data']) => $this->fromDefinition($key, $value, $definition),
+                $value === null || $value === '' => null,
+                // The key in the payload, the row's id in the table.
+                default => MasterList::id($definition['master_data'], (string) $value),
+            };
         }
 
         return $data;

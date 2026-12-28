@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Events\BusinessEntityRecordSaved;
 use Iquesters\Foundation\Models\BusinessEntity;
@@ -17,8 +18,12 @@ use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
 use Iquesters\Foundation\Services\Entity\EntityScope;
 use Iquesters\Foundation\Services\Entity\EntityValidator;
 use Iquesters\Foundation\Services\Entity\EntityValueNormalizer;
+use Iquesters\Foundation\Services\Records\RecordHistory;
+use Iquesters\Foundation\Services\Records\RecordSaver;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityDefinition;
 use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationType;
+use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\EntityPermission;
 
 /**
@@ -32,7 +37,8 @@ use Iquesters\Foundation\Support\EntityPermission;
  *   meta in "meta" ({"customer__phone": "…"} in, [{meta_key, meta_value}] out);
  * - lists of rows (has_many, morph_many): "{alias}": [{uid?, field, meta: {}}];
  *   on update the list replaces the current rows (matched by uid, else id):
- *   new rows are created, missing ones deleted;
+ *   new rows are created, missing ones deleted; a link with "rows": "sent"
+ *   leaves the missing ones alone, {uid, remove: true} deletes one;
  * - references: "{alias}": a uid (or id), or a list of them (pivots are synced).
  * A key that is not sent leaves that part unchanged.
  *
@@ -44,6 +50,8 @@ use Iquesters\Foundation\Support\EntityPermission;
  *   and entity.{table}.view on referenced tables (admins always pass).
  * - Delete soft-deletes the root and what it owns (has_one chains and their
  *   lists of rows); belongs_to parts and references are shared and stay.
+ * - What a write changed is noted in the RecordHistory given to it. "trusted":
+ *   the caller has checked who may (RecordRules, or a module's own code).
  */
 class BusinessEntityRecords
 {
@@ -54,6 +62,7 @@ class BusinessEntityRecords
         private readonly EntityValueNormalizer $normalizer,
         private readonly EntityScope $scope,
         private readonly EntityPresenter $presenter,
+        private readonly RecordSaver $saver,
     ) {}
 
     /**
@@ -134,7 +143,26 @@ class BusinessEntityRecords
         return $root ? $this->present($definition, $this->load($definition, collect([$root])))->first() : null;
     }
 
-    public function create(BusinessEntityDefinition $definition, array $payload, array $meta): object
+    /**
+     * For a module's own code, which has checked who may: saves a record of this business entity
+     * (new without a uid), and its history, as the API does. Added fields under "meta".
+     */
+    public function save(string $slug, ?string $uid, array $payload): object
+    {
+        [, $definition] = $this->resolve($slug);
+
+        return $this->saver->run(null, $uid === null ? 'create' : 'update', $uid, $payload, function (array $input, RecordHistory $history) use ($definition, $uid) {
+            $meta = (array) ($input['meta'] ?? []);
+            unset($input['meta']);
+
+            return $uid === null
+                ? $this->create($definition, $input, $meta, $history, trusted: true)
+                : $this->update($definition, $uid, $input, $meta, $history, trusted: true);
+        });
+    }
+
+    /** @param string|null $uid the uid it gets; left out: a new one */
+    public function create(BusinessEntityDefinition $definition, array $payload, array $meta, ?RecordHistory $history = null, bool $trusted = false, ?string $uid = null): object
     {
         $input = $this->split($definition, $payload, $meta);
         $rootAlias = $definition->rootAlias();
@@ -147,11 +175,14 @@ class BusinessEntityRecords
 
         // The root is always created; other tree parts only when something was sent for them.
         $writes = array_filter($input, fn ($part, $alias) => $definition->isTree($alias) && ($alias === $rootAlias || $part['sent']), ARRAY_FILTER_USE_BOTH);
-        [$data, $leaves] = $this->validated($definition, $writes, $input, [], []);
+        [$data, $leaves] = $this->validated($definition, $writes, $input, [], [], $trusted);
+        if ($uid !== null) {
+            $data[$rootAlias][0]['uid'] = $uid;
+        }
 
-        $uid = DB::transaction(function () use ($definition, $data, $leaves, $rootAlias) {
-            $created = $this->writeTree($definition, $data, array_fill_keys($definition->treeAliases(), null), $leaves);
-            $this->writeLeaves($definition, $leaves, $created, []);
+        $uid = DB::transaction(function () use ($definition, $data, $leaves, $rootAlias, $history) {
+            $created = $this->writeTree($definition, $data, array_fill_keys($definition->treeAliases(), null), $leaves, $history);
+            $this->writeLeaves($definition, $leaves, $created, [], $history);
 
             return $this->reference($created[$rootAlias]);
         });
@@ -162,7 +193,7 @@ class BusinessEntityRecords
         return $record;
     }
 
-    public function update(BusinessEntityDefinition $definition, string $uid, array $payload, array $meta): object
+    public function update(BusinessEntityDefinition $definition, string $uid, array $payload, array $meta, ?RecordHistory $history = null, bool $trusted = false): object
     {
         $loaded = $this->loadOne($definition, $uid);
         $current = $loaded->__parts;
@@ -173,17 +204,17 @@ class BusinessEntityRecords
 
         // Existing parts get a partial update; a missing part sent now is created (full rules).
         $existing = array_filter($current, fn ($record) => $record !== null);
-        [$data, $leaves] = $this->validated($definition, $writes, $input, $existing, $loaded->__leaves);
+        [$data, $leaves] = $this->validated($definition, $writes, $input, $existing, $loaded->__leaves, $trusted);
 
         foreach (array_keys($data) as $alias) {
-            if (! isset($existing[$alias]) && ! EntityPermission::allowsThroughModel(auth()->user(), $definition->part($alias)['table'], 'create')) {
+            if (! $trusted && ! isset($existing[$alias]) && ! EntityPermission::allowsThroughModel(auth()->user(), $definition->part($alias)['table'], 'create')) {
                 throw new AuthorizationException('You do not have permission to create this record.');
             }
         }
 
-        DB::transaction(function () use ($definition, $data, $leaves, $current, $loaded) {
-            $records = $this->writeTree($definition, $data, $current, $leaves);
-            $this->writeLeaves($definition, $leaves, $records, $loaded->__leaves);
+        DB::transaction(function () use ($definition, $data, $leaves, $current, $loaded, $history) {
+            $records = $this->writeTree($definition, $data, $current, $leaves, $history);
+            $this->writeLeaves($definition, $leaves, $records, $loaded->__leaves, $history);
         });
 
         $record = $this->find($definition, $uid);
@@ -192,18 +223,18 @@ class BusinessEntityRecords
         return $record;
     }
 
-    public function delete(BusinessEntityDefinition $definition, string $uid): object
+    public function delete(BusinessEntityDefinition $definition, string $uid, ?RecordHistory $history = null): object
     {
         $loaded = $this->loadOne($definition, $uid);
         $current = $loaded->__parts;
         $record = $this->find($definition, $uid);
 
-        DB::transaction(function () use ($definition, $current, $loaded) {
+        DB::transaction(function () use ($definition, $current, $loaded, $history) {
             // Owned lists of rows first, then owned tree parts (children before parents).
             foreach ($definition->leafAliases() as $alias) {
                 if ($definition->isRows($alias) && $this->owned($definition, $definition->part($alias)['link']['to'])) {
                     foreach ($loaded->__leaves[$alias] ?? [] as $row) {
-                        $this->removeRow($definition->part($alias)['table'], $row);
+                        $this->removeRow($definition->part($alias)['table'], $row, $history);
                     }
                 }
             }
@@ -214,7 +245,7 @@ class BusinessEntityRecords
 
                 // The root always (fails without a status column, like the entity API); owned parts when they can be.
                 if ($current[$alias] !== null && $this->owned($definition, $alias) && ($isRoot || $this->schema->hasColumn($table, 'status'))) {
-                    $this->repository->softDelete($table, $this->reference($current[$alias]));
+                    $this->repository->softDelete($table, $this->reference($current[$alias]), $history);
                 }
             }
         });
@@ -314,7 +345,7 @@ class BusinessEntityRecords
      * @param  array<string, mixed>  $currentLeaves  current leaf values (update)
      * @return array{0: array<string, array{0: array, 1: array}>, 1: array<string, mixed>} [tree data, leaf data]
      */
-    private function validated(BusinessEntityDefinition $definition, array $writes, array $input, array $existing, array $currentLeaves): array
+    private function validated(BusinessEntityDefinition $definition, array $writes, array $input, array $existing, array $currentLeaves, bool $trusted): array
     {
         $errors = [];
         $data = [];
@@ -338,7 +369,7 @@ class BusinessEntityRecords
             try {
                 $leaves[$alias] = $definition->isRows($alias)
                     ? $this->validatedRows($definition->part($alias), $input[$alias]['value'], $currentLeaves[$alias] ?? [])
-                    : $this->resolvedReference($definition, $alias, $input[$alias]['value']);
+                    : $this->resolvedReference($definition, $alias, $input[$alias]['value'], $trusted);
             } catch (ValidationException $e) {
                 $errors[$alias] = array_merge(...array_values($e->errors()));
             }
@@ -391,7 +422,7 @@ class BusinessEntityRecords
      * matched by uid or id, gets a partial update).
      *
      * @param  list<object>  $currentRows
-     * @return list<array{existing: ?object, main: array, meta: array}>
+     * @return list<array{existing: ?object, main: array, meta: array, remove?: bool}>
      */
     private function validatedRows(array $part, mixed $value, array $currentRows): array
     {
@@ -429,6 +460,12 @@ class BusinessEntityRecords
                 continue;
             }
 
+            if (($part['link']['rows'] ?? null) === 'sent' && ! empty($row['remove']) && $existing !== null) {
+                $rows[] = ['existing' => $existing, 'main' => [], 'meta' => [], 'remove' => true];
+
+                continue;
+            }
+
             $main = array_intersect_key($row, array_flip($fieldNames));
             $meta = array_intersect_key(is_array($row['meta'] ?? null) ? $row['meta'] : [], array_flip($metaKeys));
 
@@ -451,11 +488,11 @@ class BusinessEntityRecords
 
     /**
      * A reference's picked value(s) as row ids: each must be a row the user
-     * can see (entity.{table}.view, not deleted, in scope).
+     * can see (entity.{table}.view, unless trusted; not deleted, in scope).
      *
      * @return int|null|list<int>
      */
-    private function resolvedReference(BusinessEntityDefinition $definition, string $alias, mixed $value): int|array|null
+    private function resolvedReference(BusinessEntityDefinition $definition, string $alias, mixed $value, bool $trusted): int|array|null
     {
         $table = $definition->part($alias)['table'];
         $many = $definition->type($alias)->cardinality() === RelationType::MANY;
@@ -474,7 +511,9 @@ class BusinessEntityRecords
             return $many ? [] : null;
         }
 
-        $this->authorizeTable($table, 'view');
+        if (! $trusted) {
+            $this->authorizeTable($table, 'view');
+        }
         $valueColumn = $this->valueColumn($table);
         $ids = $this->visibleQuery($table)->whereIn($valueColumn, $values)->pluck('id', $valueColumn);
 
@@ -507,7 +546,7 @@ class BusinessEntityRecords
      * @param  array<string, object|null>  $current
      * @return array<string, object|null> the tree records after writing
      */
-    private function writeTree(BusinessEntityDefinition $definition, array $data, array $current, array $leaves): array
+    private function writeTree(BusinessEntityDefinition $definition, array $data, array $current, array $leaves, ?RecordHistory $history): array
     {
         $records = $current;
         $references = $this->parentReferenceColumns($definition, $leaves);
@@ -523,11 +562,11 @@ class BusinessEntityRecords
                 $main += $this->linkValues($definition, $alias, array_diff_key($records, array_filter($current)));
 
                 if ($main !== [] || $metaData !== []) {
-                    $records[$alias] = $this->repository->update($table, $this->reference($current[$alias]), $main, $metaData);
+                    $records[$alias] = $this->repository->update($table, $this->reference($current[$alias]), $main, $metaData, $history);
                 }
             } elseif ($hasData) {
                 $main += $this->linkValues($definition, $alias, $records) + $definition->morphColumns($alias);
-                $records[$alias] = $this->repository->create($table, $main, $metaData);
+                $records[$alias] = $this->repository->create($table, $main, $metaData, $history);
             }
         }
 
@@ -540,7 +579,7 @@ class BusinessEntityRecords
      * @param  array<string, object|null>  $records  tree records
      * @param  array<string, mixed>  $currentLeaves
      */
-    private function writeLeaves(BusinessEntityDefinition $definition, array $leaves, array $records, array $currentLeaves): void
+    private function writeLeaves(BusinessEntityDefinition $definition, array $leaves, array $records, array $currentLeaves, ?RecordHistory $history): void
     {
         foreach ($leaves as $alias => $value) {
             $part = $definition->part($alias);
@@ -553,7 +592,11 @@ class BusinessEntityRecords
             }
 
             if ($type->holder() === RelationType::HOLDER_PIVOT) {
-                $this->syncPivot($link, (int) $parent->id, $value);
+                $before = $this->syncPivot($link, (int) $parent->id, $value);
+                $names = $history ? $this->names($part, $before, $value) : null;
+                if ($names) {
+                    $history->changed($definition->part($link['to'])['table'], $parent, [$alias => $names]);
+                }
 
                 continue;
             }
@@ -563,19 +606,25 @@ class BusinessEntityRecords
             $fixed = [$link['foreign_key'] => (int) $parent->id] + $definition->morphColumns($alias);
 
             foreach ($value as $row) {
-                if ($row['existing']) {
+                if (! empty($row['remove'])) {
+                    $this->removeRow($part['table'], $row['existing'], $history);
+                } elseif ($row['existing']) {
                     $keep[] = (int) $row['existing']->id;
                     if ($row['main'] !== [] || $row['meta'] !== []) {
-                        $this->repository->update($part['table'], $this->reference($row['existing']), $row['main'], $row['meta']);
+                        $this->repository->update($part['table'], $this->reference($row['existing']), $row['main'], $row['meta'], $history);
                     }
                 } else {
-                    $this->repository->create($part['table'], $fixed + $row['main'], $row['meta']);
+                    $this->repository->create($part['table'], $fixed + $row['main'], $row['meta'], $history);
                 }
+            }
+
+            if (($link['rows'] ?? null) === 'sent') {
+                continue;
             }
 
             foreach ($currentLeaves[$alias] ?? [] as $row) {
                 if (! in_array((int) $row->id, $keep, true)) {
-                    $this->removeRow($part['table'], $row);
+                    $this->removeRow($part['table'], $row, $history);
                 }
             }
         }
@@ -596,8 +645,12 @@ class BusinessEntityRecords
         return $columns;
     }
 
-    /** Make the pivot rows of one parent exactly $relatedIds (keeps the existing ones). */
-    private function syncPivot(array $link, int $parentId, array $relatedIds): void
+    /**
+     * Make the pivot rows of one parent exactly $relatedIds (keeps the existing ones).
+     *
+     * @return list<int> the ids there were before
+     */
+    private function syncPivot(array $link, int $parentId, array $relatedIds): array
     {
         $pivot = $link['pivot'];
         $query = fn () => DB::table($pivot['table'])
@@ -611,7 +664,7 @@ class BusinessEntityRecords
             $query()->whereIn($pivot['related_pivot_key'], $removed)->delete();
         }
 
-        $now = now();
+        $now = Author::time();
         $rows = [];
         foreach (array_diff($relatedIds, $current) as $id) {
             $row = [$pivot['foreign_pivot_key'] => $parentId, $pivot['related_pivot_key'] => $id];
@@ -632,15 +685,38 @@ class BusinessEntityRecords
         if ($rows !== []) {
             DB::table($pivot['table'])->insert($rows);
         }
+
+        return $current;
     }
 
-    /** A row removed from a list: soft-deleted when its table has a status column, else deleted. */
-    private function removeRow(string $table, object $row): void
+    /**
+     * Picked records in words (their label column), before and after; null: the same ones.
+     *
+     * @return array{0: list<string>, 1: list<string>}|null
+     */
+    private function names(array $part, array $before, array $after): ?array
+    {
+        if (array_diff($before, $after) === [] && array_diff($after, $before) === []) {
+            return null;
+        }
+        $label = $part['link']['label_column'] ?? $this->valueColumn($part['table']);
+        $personal = in_array($label, EntityDefinitions::personal($part['table']), true);
+        $names = DB::table($part['table'])->whereIn('id', [...$before, ...$after])->pluck($label, 'id');
+
+        return array_map(fn (array $ids) => array_map(
+            fn (int $id) => $personal ? ActivityLog::PERSONAL : (string) ($names[$id] ?? $id),
+            array_values($ids)
+        ), [$before, $after]);
+    }
+
+    /** A row removed from a list: soft-deleted when its table has a "deleted" status, else deleted. */
+    private function removeRow(string $table, object $row, ?RecordHistory $history): void
     {
         if ($this->schema->hasColumn($table, 'status')) {
-            $this->repository->softDelete($table, $this->reference($row));
+            $this->repository->softDelete($table, $this->reference($row), $history);
         } else {
             DB::table($table)->where('id', $row->id)->delete();
+            $history?->deleted($table, $row);
         }
     }
 
@@ -793,9 +869,10 @@ class BusinessEntityRecords
     private function visibleQuery(string $table): Builder
     {
         $query = DB::table($table);
+        $deleted = $this->schema->statusValue($table, EntityStatus::DELETED);
 
-        if ($this->schema->hasColumn($table, 'status')) {
-            $query->where(fn ($q) => $q->where('status', '<>', EntityStatus::DELETED)->orWhereNull('status'));
+        if ($deleted !== null) {
+            $query->where(fn ($q) => $q->where('status', '<>', $deleted)->orWhereNull('status'));
         }
 
         $this->scope->applyToQuery($query, $table);
@@ -816,7 +893,7 @@ class BusinessEntityRecords
             unset($root->__parts, $root->__leaves);
 
             return $root;
-        }))->values();
+        }), $definition->root()['table'])->values();
 
         [$referenceValues, $referenceLabels] = $this->referenceValues($definition, $records);
 
@@ -834,7 +911,7 @@ class BusinessEntityRecords
                     $value = $item->meta_value ?? null;
                     $meta[] = (object) ['meta_key' => $field['key'], 'meta_value' => $this->presenter->isSensitive($field['name']) ? '***REDACTED***' : $value];
                 } else {
-                    $out->{$field['key']} = $this->presenter->isSensitive($field['name']) ? null : ($part->{$field['name']} ?? null);
+                    $out->{$field['key']} = $this->presenter->value($definition->part($field['alias'])['table'], $field['name'], $part->{$field['name']} ?? null);
                 }
             }
 
@@ -870,7 +947,7 @@ class BusinessEntityRecords
 
         foreach ($part['fields'] as $field) {
             $name = $field['field'];
-            $out[$name] = $this->presenter->isSensitive($name) ? null : ($row->{$name} ?? null);
+            $out[$name] = $this->presenter->value($part['table'], $name, $row->{$name} ?? null);
         }
 
         $meta = [];

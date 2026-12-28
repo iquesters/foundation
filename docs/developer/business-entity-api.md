@@ -22,6 +22,7 @@ The business entity API reads and writes **one record across several tables**, a
 **For now only platform admins (`super-admin`) can use business entities.** Since the Track B security changes (see `docs/track-b-security.md`), per-entity permissions (`entity.{table}.*`) grant nothing, until per-organisation rules replace them.
 
 - The check still runs on **every table the record writes** (root, composed parts, lists of rows) and on referenced tables, so the rules can be widened again without changing callers.
+- **A module's own rules** replace this check for one business entity, for writes only: `app(RecordRulesRegistry::class)->forBusinessEntity('event-agenda', AgendaRun::class)`. They can give the answer's message too (`RecordAnswer`). See *A Module's Own Rules* in `entity-api.md`.
 - **The `users` table** is written through the user model (`EntityRepository`), so the model's password rules (row lock, revoking old sessions and tokens, audit) always run. That is why business entities may write users (`EntityPermission::allowsThroughModel`), while the generic entity API refuses `users` writes even for super-admin.
 
 ## Payload
@@ -51,7 +52,8 @@ A key that is not sent leaves that part unchanged.
 **Update:**
 - Partial: only the fields you send change, and a required field can't be blanked.
 - A missing part is created when you send its fields.
-- **A list replaces the current rows:** rows with a `uid` (or `id`) of this record are updated, rows without one are created, and current rows that are missing are removed. Removed rows are soft-deleted when the table has a `status` column, and deleted otherwise. A uid of another record's row is rejected.
+- **A list replaces the current rows:** rows with a `uid` (or `id`) of this record are updated, rows without one are created, and current rows that are missing are removed. Removed rows are soft-deleted when the table has a `status` column with a `deleted` state, and deleted otherwise. A uid of another record's row is rejected.
+- **A list with `"rows": "sent"` in its link** changes only the rows you send. The others stay, and `{"uid": "01J…", "remove": true}` removes one.
 - **A reference is set to what you send:** `null` or `[]` clears it. Pivot rows are synced, and existing ones are kept.
 
 **Validation:**
@@ -59,7 +61,11 @@ A key that is not sent leaves that part unchanged.
 - All errors come back together as `422`, keyed `customer__name` or `meta.customer__phone`. List and reference errors are keyed by alias, e.g. `"notes": ["Row 2: The body field is required."]`.
 - A reference must be a row the user can see (not deleted, in scope).
 
-**Writes** run in one transaction, in link order: `belongs_to` parts first, then the part pointing at them, then `has_one` parts, then lists of rows and pivots. If any part fails, nothing is saved. `Events\BusinessEntityRecordSaved` is dispatched afterwards.
+**Writes** run in one transaction, in link order: `belongs_to` parts first, then the part pointing at them, then `has_one` parts, then lists of rows and pivots. If any part fails, nothing is saved. `Events\BusinessEntityRecordSaved` is dispatched after the outermost transaction committed.
+
+**Status:** a part's `status` can be a field when its entity names the master data list (see `entity-api.md`). It is sent and answered as the word.
+
+**History:** one queued job writes it, with an entry for every record of the save that was made, changed or deleted. Rows and parts without an organisation get the root's. A changed many-to-many reference is an entry of its parent, with the names before and after. **It needs a queue worker**, see `jobs.md`.
 
 ## Response
 

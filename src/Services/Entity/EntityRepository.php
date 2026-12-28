@@ -7,7 +7,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Query\DynamicEntityListQuery;
+use Iquesters\Foundation\Services\Records\RecordHistory;
 use Iquesters\Foundation\Support\Author;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
@@ -16,6 +18,10 @@ use Iquesters\Foundation\System\Traits\Loggable;
  * Data access for the generic entity API: list/find/create/update/soft-delete
  * on an entity table and its meta table. Callers must have run the allowlist
  * (EntitySchemaResolver::ensureEntityTableExists) and permission checks first.
+ *
+ * Records are as the table has them: a column with a master data id holds the id
+ * (EntityPresenter turns it into the word). What a write changed is noted in the
+ * RecordHistory given to it.
  */
 class EntityRepository
 {
@@ -35,7 +41,7 @@ class EntityRepository
         $query = $this->visible($table);
         $this->scope->applyToQuery($query, $table);
 
-        $listQuery = (new DynamicEntityListQuery($query, $table, $main, $meta, $this->schema->metaTable($table)))
+        $listQuery = (new DynamicEntityListQuery($query, $table, $main, $meta, $this->schema->metaTable($table), $this->schema->masterDataColumns($table)))
             ->applyFilters($filters)
             ->applySearch($search)
             ->applySort($sorts);
@@ -69,7 +75,7 @@ class EntityRepository
         return $id ? (int) $id : null;
     }
 
-    public function create(string $table, array $mainData, array $metaData): object
+    public function create(string $table, array $mainData, array $metaData, ?RecordHistory $history = null): object
     {
         $mainData = $this->withSystemDefaults($table, $mainData, false);
 
@@ -88,17 +94,19 @@ class EntityRepository
 
             return DB::table($table)->where('id', $id)->first();
         });
+        $history?->created($table, $record);
 
         return $this->attachMeta($table, collect([$record]))->first();
     }
 
-    public function update(string $table, string $reference, array $mainData, array $metaData): object
+    public function update(string $table, string $reference, array $mainData, array $metaData, ?RecordHistory $history = null): object
     {
         unset($mainData['id'], $mainData['uid']);
         $mainData = $this->withSystemDefaults($table, $mainData, true);
 
-        $record = DB::transaction(function () use ($table, $reference, $mainData, $metaData) {
+        $record = DB::transaction(function () use ($table, $reference, $mainData, $metaData, $history) {
             $existing = $this->lockedExisting($table, $reference);
+            $metaBefore = $history ? $this->metaValues($table, (int) $existing->id, array_keys($metaData)) : [];
             $mainData = $this->withMissingCreateAudit($mainData, $existing);
 
             if (! empty($mainData)) {
@@ -113,25 +121,43 @@ class EntityRepository
 
             $this->upsertMeta($table, (int) $existing->id, $metaData);
 
-            return DB::table($table)->where('id', $existing->id)->first();
+            $record = DB::table($table)->where('id', $existing->id)->first();
+            $history?->changed($table, $record, $this->changes($table, $existing, $record)
+                + $this->metaChanges($metaBefore, $metaData));
+
+            return $record;
         });
 
         return $this->attachMeta($table, collect([$record]))->first();
     }
 
-    public function softDelete(string $table, string $reference): object
+    /**
+     * Its status becomes "deleted"; a row whose status list has no such status is really deleted.
+     *
+     * @param  bool  $orRemove  a table without a status column: really delete the row, instead of refusing
+     */
+    public function softDelete(string $table, string $reference, ?RecordHistory $history = null, bool $orRemove = false): object
     {
-        if (! $this->schema->hasColumn($table, 'status')) {
+        $hasStatus = $this->schema->hasColumn($table, 'status');
+        if (! $hasStatus && ! $orRemove) {
             throw new \InvalidArgumentException("Table {$table} does not support soft delete because it has no status column.");
         }
 
-        $record = DB::transaction(function () use ($table, $reference) {
+        $record = DB::transaction(function () use ($table, $reference, $hasStatus) {
             $existing = $this->lockedExisting($table, $reference);
+            $deleted = $hasStatus ? $this->schema->statusValue($table, EntityStatus::DELETED) : null;
 
-            DB::table($table)->where('id', $existing->id)->update($this->softDeletePayload($table));
+            if ($deleted === null) {
+                DB::table($table)->where('id', $existing->id)->delete();
+
+                return $existing;
+            }
+
+            DB::table($table)->where('id', $existing->id)->update($this->softDeletePayload($table, $deleted));
 
             return DB::table($table)->where('id', $existing->id)->first();
         });
+        $history?->deleted($table, $record);
 
         return $this->attachMeta($table, collect([$record]))->first();
     }
@@ -154,7 +180,12 @@ class EntityRepository
             });
         }
 
-        $grouped = DB::table($metaTable)->whereIn('ref_parent', $ids)->get()->groupBy('ref_parent');
+        $metas = DB::table($metaTable)->whereIn('ref_parent', $ids)->get();
+        if ($statuses = $this->schema->masterDataColumns($metaTable)['status'] ?? null) {
+            // An answer shows the metas as they are here: the word, never the id.
+            $metas->each(fn ($row) => $row->status = MasterList::keyOf($statuses, $row->status));
+        }
+        $grouped = $metas->groupBy('ref_parent');
 
         return $records->map(function ($item) use ($grouped) {
             $item->meta = $grouped[$item->id] ?? [];
@@ -170,14 +201,57 @@ class EntityRepository
     private function visible(string $table): Builder
     {
         $query = DB::table($table);
+        $deleted = $this->schema->statusValue($table, EntityStatus::DELETED);
 
-        if ($this->schema->hasColumn($table, 'status')) {
-            $query->where(function ($q) use ($table) {
-                $q->where("{$table}.status", '<>', EntityStatus::DELETED)->orWhereNull("{$table}.status");
+        if ($deleted !== null) {
+            $query->where(function ($q) use ($table, $deleted) {
+                $q->where("{$table}.status", '<>', $deleted)->orWhereNull("{$table}.status");
             });
         }
 
         return $query;
+    }
+
+    /** @return array<string, array{0: mixed, 1: mixed}> the fields that are different now, in words, without the system's columns */
+    private function changes(string $table, object $before, object $after): array
+    {
+        $changes = [];
+        $masterData = $this->schema->masterDataColumns($table);
+        $system = array_diff(EntitySchemaResolver::SYSTEM_COLUMNS, ['status']);
+
+        foreach (array_diff_key((array) $after, array_flip($system)) as $column => $new) {
+            $old = $before->{$column} ?? null;
+            if ($old !== $new) {
+                $list = $masterData[$column] ?? null;
+                $changes[$column] = $list === null ? [$old, $new] : [MasterList::keyOf($list, $old), MasterList::keyOf($list, $new)];
+            }
+        }
+
+        return $changes;
+    }
+
+    /** @return array<string, array{0: ?string, 1: ?string}> the added fields that are different now */
+    private function metaChanges(array $before, array $written): array
+    {
+        $changes = [];
+        foreach ($written as $key => $value) {
+            $new = $this->normalizer->metaValue($value);
+            if (($before[$key] ?? null) !== $new) {
+                $changes[$key] = [$before[$key] ?? null, $new];
+            }
+        }
+
+        return $changes;
+    }
+
+    /** @return array<string, ?string> meta_key => value, of these keys */
+    private function metaValues(string $table, int $recordId, array $keys): array
+    {
+        $metaTable = $this->schema->metaTable($table);
+
+        return ! $metaTable || $keys === []
+            ? []
+            : DB::table($metaTable)->where('ref_parent', $recordId)->whereIn('meta_key', $keys)->pluck('meta_value', 'meta_key')->all();
     }
 
     /**
@@ -229,7 +303,7 @@ class EntityRepository
     {
         $columns = $this->schema->columns($table);
         $userId = Author::current();
-        $now = now();
+        $now = Author::time();
 
         $set = function (string $column, mixed $value) use (&$data, $columns) {
             if (in_array($column, $columns, true) && ! array_key_exists($column, $data)) {
@@ -241,7 +315,9 @@ class EntityRepository
             if (in_array('uid', $columns, true) && empty($data['uid'])) {
                 $data['uid'] = Uid::makeFor($table);
             }
-            $set('status', EntityStatus::ACTIVE);
+            if (($active = $this->schema->statusValue($table, EntityStatus::ACTIVE)) !== null) {
+                $set('status', $active);
+            }
             $set('created_by', $userId);
             $set('created_at', $now);
         }
@@ -255,7 +331,7 @@ class EntityRepository
     private function withMissingCreateAudit(array $data, object $existing): array
     {
         if (property_exists($existing, 'created_at') && empty($existing->created_at) && ! array_key_exists('created_at', $data)) {
-            $data['created_at'] = now();
+            $data['created_at'] = Author::time();
         }
 
         if (property_exists($existing, 'created_by') && $existing->created_by === null && ! array_key_exists('created_by', $data)) {
@@ -265,11 +341,11 @@ class EntityRepository
         return $data;
     }
 
-    private function softDeletePayload(string $table): array
+    private function softDeletePayload(string $table, string|int $deleted): array
     {
-        $payload = ['status' => EntityStatus::DELETED];
+        $payload = ['status' => $deleted];
         $userId = Author::current();
-        $now = now();
+        $now = Author::time();
 
         foreach (['updated_by' => $userId, 'updated_at' => $now, 'deleted_by' => $userId, 'deleted_at' => $now] as $column => $value) {
             if ($this->schema->hasColumn($table, $column)) {
@@ -315,8 +391,8 @@ class EntityRepository
     private function metaAuditColumns(string $metaTable, array $row, bool $isNew): array
     {
         $userId = Author::current();
-        $now = now();
-        $values = ['status' => EntityStatus::ACTIVE, 'updated_by' => $userId, 'updated_at' => $now];
+        $now = Author::time();
+        $values = ['status' => $this->schema->statusValue($metaTable, EntityStatus::ACTIVE), 'updated_by' => $userId, 'updated_at' => $now];
 
         if ($isNew) {
             $values += ['created_by' => $userId, 'created_at' => $now];

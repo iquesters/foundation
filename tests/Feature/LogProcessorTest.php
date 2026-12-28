@@ -42,7 +42,7 @@ class LogProcessorTest extends TestCase
 
     public function test_a_crash_is_logged_without_the_values_being_saved(): void
     {
-        Route::middleware('web')->get('/crash', fn () => DB::table('no_such_table')->insert(['name' => 'Rahul Sen', 'email' => 'rahul@gmail.com', 'phone' => '9876543210']));
+        Route::middleware('web')->get('/crash', fn () => DB::table('no_such_table')->insert(['name' => 'Rahul Sen', 'email' => 'rahul@example.com', 'phone' => '9876543210']));
         $this->get('/crash')->assertStatus(500);
 
         $log = $this->log();
@@ -50,7 +50,7 @@ class LogProcessorTest extends TestCase
         $this->assertStringContainsString('[stacktrace]', $log);
         $this->assertStringContainsString('LogProcessorTest.php', $log);
         $this->assertStringContainsString('values (?, ?, ?)', $log);
-        foreach (['Rahul', 'rahul@gmail.com', '9876543210'] as $personal) {
+        foreach (['Rahul', 'rahul@example.com', '9876543210'] as $personal) {
             $this->assertStringNotContainsString($personal, $log);
         }
     }
@@ -91,7 +91,7 @@ class LogProcessorTest extends TestCase
 
     public function test_text_is_masked_but_ids_and_times_stay_readable(): void
     {
-        $this->assertSame('Call ******3210 or r***@gmail.com', LogMask::text('Call 9876543210 or rahul@gmail.com'));
+        $this->assertSame('Call ******3210 or r***@gmail.com', LogMask::text('Call 9876543210 or rahul@example.com'));
         foreach (['req_1766380000_abcdefgh', '1766380000', '019b4c5e-7a10-7000-8000-987654321012', 'UTR 987654321012'] as $kept) {
             $this->assertSame($kept, LogMask::text($kept));
         }

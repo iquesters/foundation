@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Helpers\DateTimeHelper;
 use Iquesters\Foundation\Support\Author;
+use Iquesters\Foundation\Support\MasterList;
 
 /**
  * Shapes entity records for API responses: redacts sensitive fields and adds
@@ -19,7 +20,10 @@ class EntityPresenter
         'password', 'remember_token', 'token', 'access_token', 'refresh_token', 'secret', 'api_key',
     ];
 
-    public function many(iterable $records): Collection
+    public function __construct(private readonly EntitySchemaResolver $schema) {}
+
+    /** @param string|null $table theirs: its master data ids become words */
+    public function many(iterable $records, ?string $table = null): Collection
     {
         $records = collect($records);
 
@@ -29,17 +33,34 @@ class EntityPresenter
 
         $userNames = $this->userNames($records);
 
-        return $records->map(function ($record) use ($userNames) {
+        $masterData = $table === null ? [] : $this->schema->masterDataColumns($table);
+
+        return $records->map(function ($record) use ($userNames, $masterData) {
             $record = $this->redact($record);
+            foreach (array_intersect_key($masterData, (array) $record) as $column => $list) {
+                $record->{$column} = MasterList::keyOf($list, $record->{$column});
+            }
             $record->detail_summary = $this->summary($record, $userNames);
 
             return $record;
         });
     }
 
-    public function one(object $record): object
+    public function one(object $record, ?string $table = null): object
     {
-        return $this->many([$record])->first();
+        return $this->many([$record], $table)->first();
+    }
+
+    /** One value of a row, for an answer: nothing for a sensitive field, the word for a master data id. */
+    public function value(string $table, string $column, mixed $value): mixed
+    {
+        $list = $this->schema->masterDataColumns($table)[$column] ?? null;
+
+        return match (true) {
+            $this->isSensitive($column) => null,
+            $list !== null => MasterList::keyOf($list, $value),
+            default => $value,
+        };
     }
 
     public function redact(object $record): object

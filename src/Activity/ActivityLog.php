@@ -3,6 +3,7 @@
 namespace Iquesters\Foundation\Activity;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Models\Activity;
@@ -11,6 +12,7 @@ use Iquesters\Foundation\Security\HostAccess;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\EntityDefinitions;
 use Iquesters\Foundation\Support\LogMask;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
@@ -81,34 +83,66 @@ final class ActivityLog
         }
 
         try {
-            $bySystem = $userId === Author::SYSTEM;
-            $user = ! $bySystem && ($userId === null || $userId === (int) auth()->id()) ? auth()->user() : null;
-            $userId = $bySystem ? null : ($userId ?? ($user ? (int) $user->getAuthIdentifier() : null));
-            $organisationId ??= self::organisationOf($record);
-
-            // One transaction: an entry never stays without its details.
-            return DB::transaction(function () use ($action, $record, $details, $organisationId, $userId, $user, $bySystem) {
-                $activity = Activity::query()->create([
-                    'action' => mb_substr($action, 0, 100),
-                    'user_id' => $userId,
-                    'role' => self::roleOf($user, $userId, $organisationId),
-                    'record_type' => $record instanceof Model ? $record->getTable() : ($record[0] ?? null),
-                    'record_uid' => $record instanceof Model ? (string) ($record->getAttribute('uid') ?: $record->getKey()) : ($record[1] ?? null),
-                    'organisation_id' => $organisationId,
-                    'source' => self::source($user),
-                    'request_id' => self::requestId(),
-                    'created_by' => $userId ?? Author::SYSTEM,
-                    'updated_by' => $userId ?? Author::SYSTEM,
-                ]);
-                self::saveMetas($activity, $details + ($bySystem ? [] : self::device()));
-
-                return $activity;
-            });
+            return self::write(self::entry($action, $record, $details, $organisationId, $userId));
         } catch (\Throwable $e) {
             self::logWarning('An activity was not recorded', ['action' => $action, 'error' => $e->getMessage()]);
 
             return null;
         }
+    }
+
+    /**
+     * The entry of record(), not written yet: with everything only this request knows (who, when,
+     * from where), so a queued job can write it (writeOnce()). Its values are masked and cut here.
+     *
+     * @param  string|null  $role  known already (an entry of the same person and organisation): not looked up again
+     * @return array<string, mixed> the columns, and 'metas'
+     */
+    public static function entry(string $action, Model|array|null $record = null, array $details = [], ?int $organisationId = null, ?int $userId = null, ?string $role = null): array
+    {
+        $bySystem = $userId === Author::SYSTEM;
+        $user = ! $bySystem && ($userId === null || $userId === (int) auth()->id()) ? auth()->user() : null;
+        $userId = $bySystem ? null : ($userId ?? ($user ? (int) $user->getAuthIdentifier() : null));
+        $organisationId ??= self::organisationOf($record);
+        $now = now()->format('Y-m-d H:i:s');
+
+        return [
+            'uid' => Uid::make(),
+            'action' => mb_substr($action, 0, 100),
+            'user_id' => $userId,
+            'role' => $role ?? self::roleOf($user, $userId, $organisationId),
+            'record_type' => $record instanceof Model ? $record->getTable() : ($record[0] ?? null),
+            'record_uid' => $record instanceof Model ? (string) ($record->getAttribute('uid') ?: $record->getKey()) : ($record[1] ?? null),
+            'organisation_id' => $organisationId,
+            'source' => self::source($user),
+            'request_id' => self::requestId(),
+            'created_by' => $userId ?? Author::SYSTEM,
+            'updated_by' => $userId ?? Author::SYSTEM,
+            'created_at' => $now,
+            'updated_at' => $now,
+            'metas' => self::metas($details + ($bySystem ? [] : self::device())),
+        ];
+    }
+
+    /**
+     * Write entries made by entry(). A job may run twice: an entry that is there already is left out.
+     *
+     * @param  array<int, array<string, mixed>>  $entries
+     */
+    public static function writeOnce(array $entries): void
+    {
+        $known = Activity::query()->whereIn('uid', array_column($entries, 'uid'))->pluck('uid')->all();
+        foreach ($entries as $entry) {
+            if (! in_array($entry['uid'], $known, true)) {
+                self::write($entry);
+            }
+        }
+    }
+
+    /** Nothing is recorded now (without())? */
+    public static function paused(): bool
+    {
+        return self::$paused > 0;
     }
 
     /**
@@ -142,27 +176,43 @@ final class ActivityLog
         }
     }
 
-    private static function saveMetas(Activity $activity, array $details): void
+    private static function write(array $entry): Activity
     {
-        $rows = [];
-        foreach (LogMask::context($details) as $key => $value) {
-            if ($value === null) {
-                continue;
+        // One transaction: an entry never stays without its details.
+        return DB::transaction(function () use ($entry) {
+            $activity = Activity::query()->create(Arr::except($entry, 'metas'));
+            $rows = [];
+            foreach ($entry['metas'] as $key => $value) {
+                $rows[] = [
+                    'ref_parent' => $activity->id,
+                    'meta_key' => $key,
+                    'meta_value' => $value,
+                    'status' => 'active',
+                    'created_by' => $entry['created_by'],
+                    'updated_by' => $entry['created_by'],
+                    'created_at' => $entry['created_at'],
+                    'updated_at' => $entry['created_at'],
+                ];
             }
-            $rows[] = [
-                'ref_parent' => $activity->id,
-                'meta_key' => mb_substr((string) $key, 0, 191),
-                'meta_value' => mb_substr(self::plain($value), 0, self::MAX_VALUE),
-                'status' => 'active',
-                'created_by' => $activity->created_by,
-                'updated_by' => $activity->created_by,
-                'created_at' => $activity->created_at,
-                'updated_at' => $activity->created_at,
-            ];
+            if ($rows) {
+                ActivityMeta::query()->insert($rows);
+            }
+
+            return $activity;
+        });
+    }
+
+    /** @return array<string, string> the details as they are kept: masked, as people read them, not too long */
+    private static function metas(array $details): array
+    {
+        $metas = [];
+        foreach (LogMask::context($details) as $key => $value) {
+            if ($value !== null) {
+                $metas[mb_substr((string) $key, 0, 191)] = mb_substr(self::plain($value), 0, self::MAX_VALUE);
+            }
         }
-        if ($rows) {
-            ActivityMeta::query()->insert($rows);
-        }
+
+        return $metas;
     }
 
     /** A value as people read it: a list is its values, one after another. */

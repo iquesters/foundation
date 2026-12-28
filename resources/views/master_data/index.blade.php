@@ -76,11 +76,13 @@
                                 data-key="{{ $selectedNode->key }}"
                                 data-value="{{ $selectedNode->value }}"
                                 data-parent-id="{{ $selectedNode->parent_id }}"
+                                data-locked="{{ $isLocked ? 1 : 0 }}"
                                 data-meta="{{ json_encode($selectedNode->metas->pluck('meta_value', 'meta_key')) }}"
                                 data-bs-toggle="modal" 
                                 data-bs-target="#editMasterDataModal">
                                 <i class="fas fa-edit fa-xs"></i>
                             </button>
+                            @unless ($isLocked)
                             <form action="{{ route('master-data.destroy', $selectedNode->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 @method('DELETE')
@@ -89,6 +91,7 @@
                                     <i class="fas fa-trash fa-xs"></i>
                                 </button>
                             </form>
+                            @endunless
                         </div>
                     </div>
                     <div class="d-flex align-items-center justify-content-start gap-2">
@@ -589,6 +592,7 @@ $(document).ready(function() {
         const key = $(this).data('key');
         const value = $(this).data('value');
         const parentId = $(this).data('parent-id');
+        const locked = $(this).data('locked') === 1; // The code uses the key: only the value may change.
         const meta = $(this).data('meta');
         
         // Set form action
@@ -598,6 +602,8 @@ $(document).ready(function() {
         $('#edit_key').val(key);
         $('#edit_value').val(value);
         $('#edit_parent_id').val(parentId);
+        $('#edit_key').prop('readonly', locked);
+        $('#edit_parent_id option').prop('disabled', function() { return locked && !this.selected; });
         
         // Clear and populate meta fields
         $('#editMetaFields').empty();

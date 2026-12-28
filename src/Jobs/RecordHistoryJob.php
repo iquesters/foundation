@@ -1,0 +1,77 @@
+<?php
+
+namespace Iquesters\Foundation\Jobs;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+use Iquesters\Foundation\Support\Author;
+use Iquesters\Foundation\System\Traits\Loggable;
+
+/**
+ * Writes the history of one save (Services\Records\RecordHistory): its entries in the activity
+ * log, and the module's own history records, with the person and the time of the save. All of it or
+ * nothing, and once, also when the job runs twice.
+ *
+ * In the normal queue, which every worker serves; BaseJob gives each class a queue of its own.
+ */
+class RecordHistoryJob implements ShouldQueue
+{
+    use Loggable, Queueable;
+
+    public int $tries = 3;
+
+    /** @var array<int, int> seconds before the second and the third try */
+    public array $backoff = [10, 60];
+
+    /**
+     * @param  list<array<string, mixed>>  $entries  made by ActivityLog::entry()
+     * @param  list<array{slug: string, uid: string, new: bool, payload: array<string, mixed>}>  $records  of the module's own history
+     * @param  int  $userId  who saved (Author)
+     * @param  string  $at  when
+     */
+    public function __construct(
+        public readonly array $entries,
+        public readonly array $records,
+        public readonly int $userId,
+        public readonly string $at,
+    ) {}
+
+    public function handle(BusinessEntityRecords $business): void
+    {
+        DB::transaction(function () use ($business) {
+            Author::during($this->userId, Carbon::parse($this->at), function () use ($business) {
+                foreach ($this->records as $record) {
+                    $this->write($business, $record);
+                }
+            });
+            ActivityLog::writeOnce($this->entries);
+        });
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        self::logError('The history of a save was not written; queue:retry writes it later', [
+            'records' => Arr::map([...$this->entries, ...$this->records], fn (array $item) => ($item['record_type'] ?? $item['slug']).'#'.($item['record_uid'] ?? $item['uid'])),
+            'error' => $e?->getMessage(),
+        ]);
+    }
+
+    /** @param array{slug: string, uid: string, new: bool, payload: array<string, mixed>} $record */
+    private function write(BusinessEntityRecords $business, array $record): void
+    {
+        [, $definition] = $business->resolve($record['slug']);
+        $payload = Arr::except($record['payload'], 'meta');
+        $meta = (array) ($record['payload']['meta'] ?? []);
+
+        if (! $record['new']) {
+            $business->update($definition, $record['uid'], $payload, $meta, trusted: true);
+        } elseif (! $business->find($definition, $record['uid'])) {
+            $business->create($definition, $payload, $meta, trusted: true, uid: $record['uid']);
+        }
+    }
+}

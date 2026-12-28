@@ -26,7 +26,7 @@ class ActivityLogTest extends TestCase
         $user = $this->makeUser('super-admin');
         $this->actingAs($user);
 
-        $activity = ActivityLog::record('demo.checked_in', $user, ['gate' => 'Main gate', 'guests' => 3, 'vip' => true, 'email' => 'rahul@gmail.com', 'nothing' => null], 7);
+        $activity = ActivityLog::record('demo.checked_in', $user, ['gate' => 'Main gate', 'guests' => 3, 'vip' => true, 'email' => 'rahul@example.com', 'nothing' => null], 7);
 
         $this->assertDatabaseHas('activities', [
             'id' => $activity->id, 'action' => 'demo.checked_in', 'user_id' => $user->id, 'role' => 'super-admin',

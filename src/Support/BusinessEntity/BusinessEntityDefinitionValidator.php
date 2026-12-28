@@ -84,12 +84,15 @@ final class BusinessEntityDefinitionValidator
             $modelKey = $models->keyForTable($table);
             $morphClasses[$alias] = $modelKey !== null ? $models->morphClass($modelKey) : $table;
 
-            $fieldNames = array_keys(self::mainFields($entity));
+            $fields = self::mainFields($entity);
+            $fieldNames = array_keys($fields);
             $metaKeys = array_keys(self::metaFields($entity));
 
             foreach ($part['fields'] as $field) {
                 if (! in_array($field['field'], $fieldNames, true)) {
                     $errors[] = "{$this->partName($part)}: \"{$field['field']}\" is not a field of {$entity->entity_name}.";
+                } elseif ($field['field'] === 'status' && empty($fields['status']['master_data'])) {
+                    $errors[] = "{$this->partName($part)}: \"status\" is a system column and cannot be selected, because {$entity->entity_name} does not name its master data list.";
                 }
             }
 

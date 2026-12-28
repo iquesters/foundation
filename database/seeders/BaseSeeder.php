@@ -311,6 +311,12 @@ abstract class BaseSeeder extends Seeder
                         $entityConfig['fields'][$personal]['personal'] = true;
                     }
                 }
+                // Columns that hold a master data id: 'lists' => ['status' => 'event_agenda_session_status'].
+                foreach ($entityConfig['lists'] ?? [] as $column => $list) {
+                    if (isset($entityConfig['fields'][$column])) {
+                        $entityConfig['fields'][$column]['master_data'] = $list;
+                    }
+                }
             }
         }
     }
