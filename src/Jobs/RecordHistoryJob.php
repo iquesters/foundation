@@ -16,8 +16,8 @@ use Iquesters\Foundation\System\Traits\Loggable;
 /**
  * Writes the history of one save (Services\Records\RecordHistory): its entries in the activity
  * log, and the module's own history records, with the person and the time of the save. All of it or
- * nothing, and once, also when the job runs twice. Only a change of a history record that is there
- * already is written again, see RecordHistory::change().
+ * nothing, and once, also when the job runs twice. A change of a history record that has a later
+ * one by now is left out, see RecordHistory::change().
  *
  * In the normal queue, which every worker serves; BaseJob gives each class a queue of its own.
  * Nobody is signed in there, so it isn't limited to someone's organisations: RecordHistory checked
@@ -73,6 +73,11 @@ class RecordHistoryJob implements ShouldQueue
         $meta = (array) ($record['payload']['meta'] ?? []);
 
         if (! $record['new']) {
+            // Tried again after a later change was written: that one stays.
+            $changed = DB::table($definition->root()['table'])->where('uid', $record['uid'])->lockForUpdate()->value('updated_at');
+            if ($changed !== null && Carbon::parse($changed)->gt(Carbon::parse($this->at))) {
+                return;
+            }
             $business->update($definition, $record['uid'], $payload, $meta, trusted: true);
         } elseif (! $business->find($definition, $record['uid'])) {
             $business->create($definition, $payload, $meta, trusted: true, uid: $record['uid']);

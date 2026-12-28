@@ -271,11 +271,13 @@ class EntityRepository
         return Uid::fromLegacy($reference);
     }
 
+    /** The row as it is now, locked until the save is done: what the history compares with is nobody else's change. */
     private function lockedExisting(string $table, string $reference): object
     {
         $reference = $this->current($table, $reference);
         $existing = $this->visible($table)
             ->where($this->schema->referenceColumn($table, $reference), $reference)
+            ->lockForUpdate()
             ->first();
 
         if (! $existing) {

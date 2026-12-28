@@ -153,6 +153,16 @@ class RecordHistoryJobTest extends TestCase
         $history->change('talk-change', $change->uid, ['change__status' => 'inactive']);
         $history->queue();
         $this->assertSame(MasterList::id('entity_status', 'inactive'), (int) DB::table('talk_changes')->sole()->status);
+
+        // An older change that is tried again after it: the later one stays. A newer one is written.
+        $status = function (string $at) use ($change): int {
+            $job = new RecordHistoryJob([], [['slug' => 'talk-change', 'uid' => $change->uid, 'new' => false, 'payload' => ['change__status' => 'active']]], $this->host->id, $at);
+            app()->call([$job, 'handle']);
+
+            return (int) DB::table('talk_changes')->sole()->status;
+        };
+        $this->assertSame(MasterList::id('entity_status', 'inactive'), $status(now()->subMinute()->toDateTimeString()));
+        $this->assertSame(MasterList::id('entity_status', 'active'), $status(now()->addMinute()->toDateTimeString()));
     }
 
     /** As in iquesters/organisation: a signed-in person has organisation 7, and nobody has none. */

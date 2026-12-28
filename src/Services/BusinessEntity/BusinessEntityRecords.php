@@ -460,8 +460,11 @@ class BusinessEntityRecords
                 continue;
             }
 
-            if (($part['link']['rows'] ?? null) === 'sent' && ! empty($row['remove']) && $existing !== null) {
-                $rows[] = ['existing' => $existing, 'main' => [], 'meta' => [], 'remove' => true];
+            if (($part['link']['rows'] ?? null) === 'sent' && ! empty($row['remove'])) {
+                // Added in the form and removed again: never saved, so there is nothing to do.
+                if ($existing !== null) {
+                    $rows[] = ['existing' => $existing, 'main' => [], 'meta' => [], 'remove' => true];
+                }
 
                 continue;
             }

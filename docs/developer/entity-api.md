@@ -163,8 +163,8 @@ app(RecordRulesRegistry::class)->forTable('events', AgendaLinkRules::class);
 |---|---|---|
 | `allows()` | before anything | May this person do it? No: `404` *Record not found* |
 | `prepare()` | in the transaction, before validation | Returns what to save, in the shape of a normal request. Rows locked here stay locked until it is saved |
-| `history()` | in the transaction, after saving | The module's own words for the history, and its own history tables |
-| `saved()` | after the commit | Returns the answer's data. `new RecordAnswer($data, 'Room saved.')` gives the message people read too; else it is *Record updated successfully* |
+| `history()` | in the transaction, after saving | The module's own words for the history, and its own history tables. For one table, `$record` is the row as the table has it: a status is its master data id |
+| `saved()` | after the commit | Returns the answer's data. `new RecordAnswer($data, 'Room saved.')` gives the message people read too; else it is *Record updated successfully*. For one table, `$record` is again the row itself: don't return it, choose what the page needs or use `EntityPresenter::one()` |
 
 `prepare()` refuses a save with `RecordRefused`. Nothing is saved, and the answer is `409`:
 
@@ -194,7 +194,7 @@ $uid = $history->record('event-agenda-session-run', ['run__action' => 'started']
 $history->change('event-agenda-session-run', $uid, ['run__undone' => 1]);                        // the same record later
 ```
 
-`record()` and `change()` save through a business entity, by the same person and with the time of the save. The job has nobody signed in, so it isn't limited to someone's organisations. An `organisation_id` you give is checked at once instead: one the person has no access to refuses the save (`400`). `change()` can't check whose record the `uid` is: do that yourself. A change may be written twice, or after a later one, when a job is tried again: only give what is still right then, such as a last status, and rows with their `uid`.
+`record()` and `change()` save through a business entity, by the same person and with the time of the save. The job has nobody signed in, so it isn't limited to someone's organisations. An `organisation_id` you give is checked at once instead: one the person has no access to refuses the save (`400`). `change()` can't check whose record the `uid` is: do that yourself. The last change wins: one that is tried again after a later one was written is left out as a whole. It may be written twice, so give rows with their `uid`.
 
 ## Type Handling
 - Main-field and meta-field types are resolved from the entity definition, not trusted from the frontend payload.

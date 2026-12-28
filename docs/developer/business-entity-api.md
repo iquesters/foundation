@@ -53,7 +53,7 @@ A key that is not sent leaves that part unchanged.
 - Partial: only the fields you send change, and a required field can't be blanked.
 - A missing part is created when you send its fields.
 - **A list replaces the current rows:** rows with a `uid` (or `id`) of this record are updated, rows without one are created, and current rows that are missing are removed. Removed rows are soft-deleted when the table has a `status` column with a `deleted` state, and deleted otherwise. A uid of another record's row is rejected.
-- **A list with `"rows": "sent"` in its link** changes only the rows you send. The others stay, and `{"uid": "01J…", "remove": true}` removes one.
+- **A list with `"rows": "sent"` in its link** changes only the rows you send. The others stay, and `{"uid": "01J…", "remove": true}` removes one. Without a `uid` it was never saved and is skipped.
 - **A reference is set to what you send:** `null` or `[]` clears it. Pivot rows are synced, and existing ones are kept.
 
 **Validation:**

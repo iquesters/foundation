@@ -7,9 +7,11 @@ use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Database\Seeders\BaseSeeder;
 use Iquesters\Foundation\Http\Controllers\BusinessEntityController;
 use Iquesters\Foundation\Models\Activity;
+use Iquesters\Foundation\Models\BusinessEntity;
 use Iquesters\Foundation\Models\Entity;
 use Iquesters\Foundation\Models\MasterData;
 use Iquesters\Foundation\Models\Module;
+use Iquesters\Foundation\Services\BusinessEntitySchemaGenerator;
 use Iquesters\Foundation\Services\FormSchemaGenerator;
 use Iquesters\Foundation\Services\Schema\EntitySchemaService;
 use Iquesters\Foundation\Support\EntityDefinitions;
@@ -151,6 +153,10 @@ class MasterListIdTest extends TestCase
         // A generated form offers the list, not a number.
         [$field, $title] = app(FormSchemaGenerator::class)->formFields([$status + ['input_type' => 'number'], $saved->fields['title']], false);
         $this->assertSame(['select', ['master_data' => 'talk_status', 'exclude' => ['deleted']], 'text'], [$field['type'], $field['optionsFrom'], $title['type']]);
+        // So does the form of a business entity, where the field is "run__status".
+        $run = BusinessEntity::where('slug', 'hall-run')->sole();
+        $fields = collect(app(BusinessEntitySchemaGenerator::class)->formSchema($run, $run->parsedDefinition())['fields'])->keyBy('id');
+        $this->assertSame(['master_data' => 'entity_status', 'exclude' => ['deleted']], $fields['run__status']['optionsFrom']);
     }
 
     public function test_an_admin_changes_the_name_of_a_status_not_its_key_and_cannot_delete_it(): void

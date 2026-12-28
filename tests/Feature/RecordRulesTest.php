@@ -171,7 +171,7 @@ class RecordRulesTest extends TestCase
 
         // The status list of a talk has no "deleted": the row goes, with its metas.
         $this->talk('Panel')->setMeta('contact', 'office');
-        $saved = $records->save('hall-talks', $this->hall, ['talks' => [['uid' => $this->talks['Panel'], 'remove' => true]]]);
+        $saved = $records->save('hall-talks', $this->hall, ['talks' => [['uid' => $this->talks['Panel'], 'remove' => true], ['title' => 'Never saved', 'remove' => true]]]);
         $this->assertSame(['Welcome', 'Quiz'], array_column($saved->talks, 'title'));
         $this->assertNull($this->talk('Panel'));
         $this->assertDatabaseCount('talk_metas', 0);

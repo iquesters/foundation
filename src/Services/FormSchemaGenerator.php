@@ -156,11 +156,12 @@ class FormSchemaGenerator
                     'required' => ! empty($field['required']),
                 ];
 
-                // A master data id: the API takes and gives the key, so its list is offered.
+                // A master data id: the API takes and gives the key, so its list is offered. In the form of a
+                // business entity the field is "run__status".
                 if (! $isMetaField && ! empty($field['master_data'])) {
                     $formField['type'] = 'select';
                     unset($formField['placeholder']);
-                    $formField += MasterList::from($field['master_data'], $fieldId === 'status' ? [EntityStatus::DELETED] : []);
+                    $formField += MasterList::from($field['master_data'], Str::afterLast($fieldId, '__') === 'status' ? [EntityStatus::DELETED] : []);
                 }
 
                 $fieldSize = $this->buildFieldSizeConfig($field);

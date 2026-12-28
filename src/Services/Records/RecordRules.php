@@ -15,6 +15,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
  *
  * For writing only: reading keeps its normal permission check. $action is "create", "update" or
  * "delete"; $uid is null for "create"; $input is what was sent, added fields under "meta".
+ *
+ * $record is for a business entity as its API gives it. For one table it is the row as the table
+ * has it (a status is its master data id, every column is there): don't return it from saved(),
+ * choose what the page needs or use EntityPresenter::one().
  */
 interface RecordRules
 {
