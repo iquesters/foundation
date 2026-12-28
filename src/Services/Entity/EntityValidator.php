@@ -5,6 +5,8 @@ namespace Iquesters\Foundation\Services\Entity;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Iquesters\Foundation\Constants\EntityStatus;
+use Iquesters\Foundation\Support\MasterList;
 
 /**
  * Builds Laravel validation rules from entity field definitions, so the generic
@@ -15,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * string length, email format, allowed options, uniqueness and numeric range.
  *
  * Field definition keys used: type, required, nullable, default, maxlength,
- * input_type, options, unique, min, max.
+ * input_type, options, unique, min, max, master_data (the list its value is a key of).
  */
 class EntityValidator
 {
@@ -23,6 +25,8 @@ class EntityValidator
         'varchar' => 255, 'string' => 255, 'char' => 255,
         'text' => 65535, 'mediumtext' => 16777215,
     ];
+
+    private const DELETED = 'A record is deleted with the delete action, not by its status.';
 
     /**
      * @param  array  $mainData  main-table payload, keyed by column (writable columns only)
@@ -55,7 +59,7 @@ class EntityValidator
             $rules["meta.{$key}"] = $this->rulesFor($definition, $isUpdate);
         }
 
-        $validator = Validator::make($mainData + ['meta' => $metaData], $rules);
+        $validator = Validator::make($mainData + ['meta' => $metaData], $rules, ['status.not_in' => self::DELETED]);
 
         if ($validator->fails()) {
             throw new ValidationException($validator);
@@ -75,9 +79,13 @@ class EntityValidator
         $hasDefault = ($definition['default'] ?? null) !== null;
         $inputType = strtolower((string) ($definition['input_type'] ?? ''));
 
+        // Left out of a new record it becomes "active" (EntityRepository), where its list has that.
+        $filledIn = $column === 'status' && ! empty($definition['master_data'])
+            && MasterList::has($definition['master_data'], EntityStatus::ACTIVE);
+
         $rules = [];
 
-        if ($isUpdate) {
+        if ($isUpdate || $filledIn) {
             // Partial updates: only validate what is sent, but never allow blanking a required field.
             $rules[] = 'sometimes';
             $rules[] = ($required || ! $nullable) ? 'required' : 'nullable';
@@ -85,6 +93,16 @@ class EntityValidator
             $rules[] = 'required';
         } else {
             $rules[] = 'nullable';
+        }
+
+        // Holds a master data id: the payload has the row's key, whatever the column's type.
+        if (! empty($definition['master_data'])) {
+            if ($column === 'status') {
+                array_push($rules, 'bail', Rule::notIn([EntityStatus::DELETED]));
+            }
+            $rules[] = Rule::in(MasterList::keys($definition['master_data']));
+
+            return $rules;
         }
 
         if (isset(self::STRING_MAX[$type]) || in_array($type, ['longtext'], true)) {

@@ -52,15 +52,20 @@ final class PersonalData
     private function present(string $table, array $rows, int $depth, array $skip = []): array
     {
         $labels = EntityDefinitions::of($table)['labels'] ?? [];
+        $statuses = app(EntitySchemaResolver::class)->masterDataColumns($table);
         $ids = array_values(array_filter(array_map(fn ($row) => $row->id ?? null, $rows)));
         $metas = $this->metas($table, $ids);
         $lists = $depth < self::MAX_DEPTH && $ids ? $this->lists($table, $ids, $depth) : [];
 
-        return array_map(function ($row) use ($labels, $metas, $lists, $skip) {
+        return array_map(function ($row) use ($labels, $statuses, $metas, $lists, $skip) {
             $record = [];
             foreach ((array) $row as $column => $value) {
                 if ($value === null || in_array($column, self::SKIP, true) || in_array($column, $skip, true) || preg_match(self::SECRET, $column)) {
                     continue;
+                }
+                // A master data id: its key, as in the other tables.
+                if (isset($statuses[$column])) {
+                    $value = MasterList::keyOf($statuses[$column], $value) ?? $value;
                 }
                 $record[$labels[$column] ?? ucwords(str_replace('_', ' ', $column))] = $value;
             }

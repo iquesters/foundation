@@ -4,7 +4,9 @@ namespace Iquesters\Foundation\Services;
 
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Constants\Constant as FormSchemaConstant;
+use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Models\Entity;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Throwable;
 
@@ -153,6 +155,14 @@ class FormSchemaGenerator
                     'helpertext' => $fieldLabel.' field',
                     'required' => ! empty($field['required']),
                 ];
+
+                // A master data id: the API takes and gives the key, so its list is offered. In the form of a
+                // business entity the field is "run__status".
+                if (! $isMetaField && ! empty($field['master_data'])) {
+                    $formField['type'] = 'select';
+                    unset($formField['placeholder']);
+                    $formField += MasterList::from($field['master_data'], Str::afterLast($fieldId, '__') === 'status' ? [EntityStatus::DELETED] : []);
+                }
 
                 $fieldSize = $this->buildFieldSizeConfig($field);
                 if ($fieldSize !== null) {

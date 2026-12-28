@@ -51,7 +51,9 @@ use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationTypes;
  * - Fields of tree parts: "{alias}__{field}" (flat, so the form engine can
  *   use them as field ids); meta under "meta".
  * - A part with a list of rows (many, compose): "{alias}" with a list of
- *   {uid?, field: value, meta: {key: value}}.
+ *   {uid?, field: value, meta: {key: value}}. The list sent replaces the rows
+ *   there are; with "rows": "sent" in its link only the rows sent are touched,
+ *   and {uid, "remove": true} takes one away.
  * - A reference: "{alias}" with the picked uid (or id), or a list of them.
  *
  * Version 1 definitions (has_one / belongs_to only) are read unchanged.
@@ -69,7 +71,10 @@ final class BusinessEntityDefinition
 
     public const KEY_SEPARATOR = '__';
 
-    /** Columns that are never selectable: managed by the entity API. */
+    /**
+     * Columns that are never selectable: managed by the entity API. A status can be, where its
+     * entity's field names its master data list (checked by BusinessEntityDefinitionValidator).
+     */
     public const SYSTEM_COLUMNS = [
         'id', 'uid', 'status', 'created_by', 'updated_by', 'deleted_by',
         'created_at', 'updated_at', 'deleted_at',
@@ -167,7 +172,7 @@ final class BusinessEntityDefinition
             $part['meta_fields'] = self::parseFields($raw['meta_fields'] ?? [], 'meta_key', $label, $errors);
 
             foreach ($part['fields'] as $field) {
-                if (in_array(strtolower($field['field']), self::SYSTEM_COLUMNS, true)) {
+                if ($field['field'] !== 'status' && in_array(strtolower($field['field']), self::SYSTEM_COLUMNS, true)) {
                     $errors[] = "{$label}: \"{$field['field']}\" is a system column and cannot be selected.";
                 }
             }
@@ -568,6 +573,14 @@ final class BusinessEntityDefinition
 
         if ($type->morph() !== null) {
             $link['morph_class'] = self::str($raw['morph_class'] ?? null);
+        }
+
+        // Which rows of a list a save touches: all of them (left out), or only the ones sent.
+        if (($raw['rows'] ?? 'all') !== 'all') {
+            if ($raw['rows'] !== 'sent' || $mode !== RelationType::COMPOSE || $type->cardinality() !== RelationType::MANY) {
+                $errors[] = "{$label}: \"rows\" can only be \"sent\", on a list of rows.";
+            }
+            $link['rows'] = 'sent';
         }
 
         if ($mode === RelationType::REFERENCE) {

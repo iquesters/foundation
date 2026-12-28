@@ -143,6 +143,8 @@ Stored in `business_entities.definition`. Version 1 definitions (has_one / belon
 }
 ```
 
+`"rows": "sent"` in the link of a list (`has_many`, `morph_many`): a save touches only the rows sent, and `"remove": true` in a row removes it. Without it, the list sent replaces the rows there are.
+
 **Structure rules** (`BusinessEntityDefinition`):
 - **Parts:**
   - the first part is the root: an entity, with no link;
@@ -152,7 +154,7 @@ Stored in `business_entities.definition`. Version 1 definitions (has_one / belon
 - **Source:** `entity_uid`, or `entity` (the table name, used by definition files), or `model`. A model can only be referenced.
 - **Fields:**
   - a reference has no fields;
-  - system columns (`id`, `uid`, `status`, `created_*`, `updated_*`, `deleted_*`) and columns filled in by links can't be selected;
+  - system columns (`id`, `uid`, `status`, `created_*`, `updated_*`, `deleted_*`) and columns filled in by links can't be selected. `status` can, when the entity's field names its master data list (`master_data`);
   - at least one field or relation is needed.
 
 **Database rules** (`BusinessEntityDefinitionValidator`):
@@ -185,7 +187,7 @@ A file can also set the screens: `"output": "form_table" | "form" | "api"` and `
 | Event | When |
 |---|---|
 | `Events\BusinessEntityDefinitionChanged` (`businessEntity`, `action`: created/updated/deleted) | a definition was saved or deleted, from the builder or a sync |
-| `Events\BusinessEntityRecordSaved` (`definition`, `record`, `action`: created/updated/deleted) | a record was written through the business entity API (after commit) |
+| `Events\BusinessEntityRecordSaved` (`definition`, `record`, `action`: created/updated/deleted) | a record was written through the business entity API or `BusinessEntityRecords` (after the outermost commit) |
 
 ## In code
 
@@ -196,6 +198,15 @@ $service = app(BusinessEntityService::class);
 $definition = $service->validate($array);            // throws InvalidArgumentException
 $businessEntity = $service->create(['name' => 'Customer Account'], $array);
 $service->update($businessEntity, ['name' => 'Customer Account'], $array);
+```
+
+A module's own code saves a record, with its history, without a request. It must have checked who may:
+
+```php
+use Iquesters\Foundation\Services\BusinessEntity\BusinessEntityRecords;
+
+$record = app(BusinessEntityRecords::class)->save('customer-account', null, ['customer__name' => 'Asha Roy']);   // new
+app(BusinessEntityRecords::class)->save('customer-account', $record->uid, ['address__city' => 'Kolkata']);        // change
 ```
 
 `BusinessEntityDefinition` also gives you:

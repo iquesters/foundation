@@ -3,6 +3,7 @@
 namespace Iquesters\Foundation\System\Traits;
 
 use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Casts\MasterStatus;
 
 /**
  * Records in the activity log when a record of this model is made, changed or deleted.
@@ -27,7 +28,7 @@ trait RecordsActivity
         static::updated(function ($record) {
             $changes = [];
             foreach (array_intersect_key($record->getChanges(), array_flip($record->activityFields ?? [])) as $field => $new) {
-                $changes[$field] = [$record->getRawOriginal($field), $new];
+                $changes[$field] = [MasterStatus::word($record, $field, $record->getRawOriginal($field)), MasterStatus::word($record, $field, $new)];
             }
             ActivityLog::recordChange($record->activityName.'_changed', $record, $changes);
         });

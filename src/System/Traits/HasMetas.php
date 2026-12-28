@@ -23,11 +23,11 @@ trait HasMetas
 
     public function getMeta(string $key, mixed $default = null): mixed
     {
-        $off = ['inactive', 'deleted'];
         // Loaded with the record (one query for a whole list): no query here.
-        $meta = $this->relationLoaded('metas')
-            ? $this->metas->first(fn ($m) => $m->meta_key === $key && ! in_array($m->status, $off, true))
-            : $this->metas()->where('meta_key', $key)->whereNotIn('status', $off)->first();
+        $metas = $this->relationLoaded('metas')
+            ? $this->metas
+            : $this->metas()->where('meta_key', $key)->whereNotNull('status')->get();
+        $meta = $metas->first(fn ($m) => $m->meta_key === $key && ! self::metaOff($m));
 
         return $meta?->meta_value ?? $default;
     }
@@ -74,7 +74,13 @@ trait HasMetas
     /** @return array<string, string|null> meta_key => value */
     public function metaValues(): array
     {
-        return $this->metas()->whereNotIn('status', ['inactive', 'deleted'])->pluck('meta_value', 'meta_key')->all();
+        return $this->metas()->whereNotNull('status')->get()->reject(self::metaOff(...))->pluck('meta_value', 'meta_key')->all();
+    }
+
+    /** Compared here and not in the query: the column holds the word, or in newer tables an id that its model turns into the word. */
+    private static function metaOff(Model $meta): bool
+    {
+        return in_array($meta->getAttribute('status'), ['inactive', 'deleted'], true);
     }
 
     public function getMetaValue(string $key, mixed $default = null): mixed

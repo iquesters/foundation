@@ -25,7 +25,7 @@ final class EntityDefinitions
 {
     private const KEPT = 'foundation.entity_definitions';
 
-    /** @return array<int, string> the columns that say something about a person */
+    /** @return array<int, string> the columns and added fields that say something about a person */
     public static function personal(string $table): array
     {
         return self::of($table)['personal'] ?? [];
@@ -103,6 +103,9 @@ final class EntityDefinitions
             foreach ($metas as $field) {
                 if (is_array($field) && ! empty($field['meta_key'])) {
                     $types[$field['meta_key']] = strtolower((string) ($field['type'] ?? 'text'));
+                    if (! empty($field['personal'])) {
+                        $personal[] = $field['meta_key'];
+                    }
                 }
             }
             $all[$row->table_name] = [

@@ -8,11 +8,15 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Models\MasterData;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Traits\Loggable;
 
 class MasterDataController extends Controller
 {
     use Loggable;
+
+    /** A list whose keys the code works with (MasterList: a locked list) takes no new ones. */
+    private const LOCKED_LIST = 'The app uses the keys of this list, so no key can be added to it.';
 
     // Display a listing of master data
     public function index()
@@ -79,6 +83,7 @@ class MasterDataController extends Controller
             return view('foundation::master_data.index', [
                 'masterData' => $masterData,
                 'selectedNode' => $selectedNode,
+                'isLocked' => MasterList::isLocked($selectedNode),
                 'parentNode' => $parentNode,
                 'childNodes' => $childNodes,
             ]);
@@ -106,6 +111,9 @@ class MasterDataController extends Controller
 
             // Set parent_id to 0 if not provided
             $parentId = $request->parent_id ?? 0;
+            if (MasterList::isLockedList((int) $parentId)) {
+                return redirect()->back()->with('error', self::LOCKED_LIST);
+            }
 
             // Create master data
             $masterData = MasterData::create([
@@ -157,6 +165,15 @@ class MasterDataController extends Controller
 
             // Set parent_id to 0 if not provided
             $parentId = $request->parent_id ?? 0;
+            // The code works with these keys (MasterList: a locked list): only the name may change.
+            if (MasterList::isLocked($master_datum)
+                && ($request->key !== $master_datum->key || (int) $parentId !== (int) $master_datum->parent_id)) {
+                return redirect()->back()->with('error', 'The app uses this key. Only its value can be changed.');
+            }
+            // Moved there from another list.
+            if ((int) $parentId !== (int) $master_datum->parent_id && MasterList::isLockedList((int) $parentId)) {
+                return redirect()->back()->with('error', self::LOCKED_LIST);
+            }
             $master_data = MasterData::find($master_datum->id);
             // Update master data
             $master_data->update([
@@ -200,6 +217,10 @@ class MasterDataController extends Controller
                 'id' => $master_datum->id,
                 'master_datum' => $master_datum->toArray(),
             ]);
+
+            if (MasterList::isLocked($master_datum)) {
+                return redirect()->back()->with('error', 'The app uses this key, so it can\'t be deleted.');
+            }
 
             // Get fresh instance to ensure events trigger
             $masterData = MasterData::findOrFail($master_datum->id);

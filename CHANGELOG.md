@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (28 Dec): hooks and messages
+- **`Support\Hook`**: a module says in one line that something happened (`Hook::fire('event.registration.cancelled', $registration, ['by' => 'organiser'])`), others listen (`Hook::listen()`). Heard once the change is saved, never when it is undone; a listener that fails is logged and stops nothing.
+- **`Support\Messages`**: a module declares the messages its people get, with the hook that sends them (`Messages::declare()`). iquesters/notifications sends them; without it nothing is sent, and no module has to ask whether it is installed. See docs/developer/hooks.md.
+
+### Added (28 Dec): business entities and the entity API for module screens
+- **A module's own rules** for a business entity or one table (`Services\Records\RecordRules`, `RecordRulesRegistry`): who may save, what is saved, what the history says, what the answer is. `RecordRefused` answers `409` with a `code`. `saved()` may return a `RecordAnswer`: the data and the message people read.
+- **A row of a table without a `status` can be deleted** through the entity API where the module's own rules allow it; everywhere else it is refused, as before.
+- **`BusinessEntityRecords::save()`** for a module's own code.
+- **`"rows": "sent"`** in the link of a list: only the rows sent are changed, `"remove": true` removes one.
+- **A status can be a master data id** (a number). The API takes and gives the word; `'lists'` in an entity's seeder names the list, models use `Casts\MasterStatus`, and `MasterList::id()` / `keyOf()` translate. New list `entity_status` (active, inactive, deleted). `deleted` can't be sent as a status (`422`): that is the delete action. A new record without a status is `active`.
+- **Locked lists** (`MasterList::define(..., locked: true)`): on the master data screen only the name can change, not the key, and nothing can be added, moved there or deleted.
+
+### Changed (28 Dec)
+- **The history of the entity API and of business entities is written by a queued job** (`RecordHistoryJob`), so nobody waits for it. **A queue worker must run**; with `QUEUE_CONNECTION=database` the `jobs` table must exist. A change now has the old and the new value of each field, personal ones hidden. The job isn't limited to someone's organisations; an `organisation_id` in a module's own history is checked while the person is signed in. No entry when nothing changed, and none for the users table (user-management records those).
+- **Changed constructors:** `EntityPresenter` takes an `EntitySchemaResolver`, `BusinessEntityRecords` a `RecordSaver` as its last argument. Take them from the container (`app(EntityPresenter::class)`), not with `new`.
+- `BusinessEntityRecordSaved` goes out after the outermost transaction committed.
+- A row whose status list has no `deleted` is really deleted.
+- `HasMetas` works with metas whose status is a master data id.
+
 ### Changed (24 Dec): the organisation is chosen only at the top
 - **The Activity report has no Organisation filter any more**: with one organisation chosen at the top it shows that one, with *All organisations* every one, and the Organisation column says which.
 

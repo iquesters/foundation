@@ -4,7 +4,9 @@ namespace Iquesters\Foundation\Services\Entity;
 
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Models\Entity as FoundationEntity;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
@@ -16,7 +18,7 @@ class EntitySchemaResolver
 {
     use Loggable;
 
-    /** Columns the API never writes from a payload. */
+    /** Columns the API never writes from a payload (a status in one case: writableColumns()). */
     public const SYSTEM_COLUMNS = [
         'id', 'uid', 'status', 'created_by', 'updated_by', 'deleted_by',
         'created_at', 'updated_at', 'deleted_at',
@@ -24,9 +26,13 @@ class EntitySchemaResolver
 
     private array $definitions = [];
 
+    /** @var array<string, array<string, string>> table => [column => type] */
     private array $columns = [];
 
     private array $metaTables = [];
+
+    /** @var array<string, array<string, string>> table => [column => master data list] */
+    private array $masterData = [];
 
     /**
      * Allowlist: only tables backed by a registered entity definition are
@@ -118,21 +124,79 @@ class EntitySchemaResolver
 
     public function columns(string $table): array
     {
-        return $this->columns[$table] ??= Schema::getColumnListing($table);
+        return array_keys($this->columnTypes($table));
     }
 
     public function hasColumn(string $table, string $column): bool
     {
-        return in_array($column, $this->columns($table), true);
+        return isset($this->columnTypes($table)[$column]);
     }
 
-    /** Columns a payload may write: defined in the entity and not system-managed. */
+    /** @return array<string, string> column => type */
+    private function columnTypes(string $table): array
+    {
+        return $this->columns[$table] ??= array_column(Schema::getColumns($table), 'type_name', 'name');
+    }
+
+    /**
+     * Columns that hold the id of a master data row, and the list it is in: those whose field
+     * definition says so ("master_data": the list), and a status that is a number (entity_status
+     * when no definition names its list, as in meta tables). The API takes and gives the row's key.
+     *
+     * @return array<string, string> column => list
+     */
+    public function masterDataColumns(string $table): array
+    {
+        if (isset($this->masterData[$table])) {
+            return $this->masterData[$table];
+        }
+
+        try {
+            // A meta table has no definition of its own.
+            $fields = in_array($table, $this->metaTables, true) ? [] : $this->mainFieldDefinitions($this->definition($table));
+        } catch (\RuntimeException) {
+            $fields = [];
+        }
+
+        $columns = [];
+        foreach ($fields as $name => $field) {
+            if (! empty($field['master_data']) && $this->hasColumn($table, $name)) {
+                $columns[$name] = (string) $field['master_data'];
+            }
+        }
+        if (in_array($this->columnTypes($table)['status'] ?? '', ['bigint', 'integer', 'int', 'int8', 'int4'], true)) {
+            $columns['status'] ??= EntityStatus::LIST;
+        }
+
+        return $this->masterData[$table] = $columns;
+    }
+
+    /** A status as this table saves it: the word, or its master data id. Null: it has no such status. */
+    public function statusValue(string $table, string $status): string|int|null
+    {
+        if (! $this->hasColumn($table, 'status')) {
+            return null;
+        }
+        $list = $this->masterDataColumns($table)['status'] ?? null;
+
+        return match (true) {
+            $list === null => $status,
+            MasterList::has($list, $status) => MasterList::id($list, $status),
+            default => null,
+        };
+    }
+
+    /**
+     * Columns a payload may write: defined in the entity and not system-managed. A status only
+     * where its definition names its master data list.
+     */
     public function writableColumns(string $table, array $mainDefinitions): array
     {
         return array_values(array_filter(
             $this->columns($table),
             fn ($column) => array_key_exists($column, $mainDefinitions)
-                && ! in_array($column, self::SYSTEM_COLUMNS, true)
+                && (! in_array($column, self::SYSTEM_COLUMNS, true)
+                    || ($column === 'status' && ! empty($mainDefinitions['status']['master_data'])))
         ));
     }
 

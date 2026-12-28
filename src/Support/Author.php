@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Support;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -39,10 +40,31 @@ final class Author
     /** Shown for an empty one. */
     public const UNKNOWN_NAME = 'Not recorded';
 
+    /** @var array{0: int, 1: CarbonInterface}|null who and when, while during() runs */
+    private static ?array $during = null;
+
     /** The person signed in, or the system. */
     public static function current(): int
     {
-        return (int) (auth()->id() ?? self::SYSTEM);
+        return self::$during[0] ?? (int) (auth()->id() ?? self::SYSTEM);
+    }
+
+    /** When a row is made or changed: now, or the time given to during(). */
+    public static function time(): CarbonInterface
+    {
+        return self::$during[1] ?? now();
+    }
+
+    /** What $work saves was done by this person at that time: a job that writes it afterwards. */
+    public static function during(int $userId, CarbonInterface $at, callable $work): mixed
+    {
+        $before = self::$during;
+        self::$during = [$userId, $at];
+        try {
+            return $work();
+        } finally {
+            self::$during = $before;
+        }
     }
 
     /** The name to show for an id: the person's, or what is known without one. */

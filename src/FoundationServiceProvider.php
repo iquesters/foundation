@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Activity\ActivityReport;
+use Iquesters\Foundation\Constants\EntityStatus;
 use Iquesters\Foundation\Http\Controllers\BusinessEntityController;
 use Iquesters\Foundation\Http\Controllers\EntityController;
 use Iquesters\Foundation\Http\Controllers\NavigationController;
@@ -31,14 +32,17 @@ use Iquesters\Foundation\Models\Activity;
 use Iquesters\Foundation\Models\ActivityMeta;
 use Iquesters\Foundation\Reporting\Report;
 use Iquesters\Foundation\Services\Entity\EntitySchemaResolver;
+use Iquesters\Foundation\Services\Records\RecordRulesRegistry;
 use Iquesters\Foundation\Support\AccountLifecycle;
 use Iquesters\Foundation\Support\Assets;
 use Iquesters\Foundation\Support\BusinessEntity\BusinessEntityModels;
 use Iquesters\Foundation\Support\BusinessEntity\Relations\RelationTypes;
 use Iquesters\Foundation\Support\Deploying;
+use Iquesters\Foundation\Support\Hook;
 use Iquesters\Foundation\Support\LocalTime;
 use Iquesters\Foundation\Support\LogProcessor;
 use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Support\Messages;
 use Iquesters\Foundation\Support\PersonGender;
 use Iquesters\Foundation\Support\Phone;
 use Iquesters\Foundation\Support\Uid;
@@ -65,6 +69,11 @@ class FoundationServiceProvider extends BaseServiceProvider
         // Business entities: link types (modules add more with the tag) and referenceable models.
         $this->app->singleton(RelationTypes::class, fn ($app) => new RelationTypes($app->tagged(RelationTypes::TAG)));
         $this->app->singleton(BusinessEntityModels::class);
+        // Their rules, and those of a table of the entity API (modules add them in boot()).
+        $this->app->singleton(RecordRulesRegistry::class);
+        // What happens in the modules, and the messages people get about it.
+        $this->app->singleton(Hook::class);
+        $this->app->singleton(Messages::class);
 
         // Every log line of every channel: personal data masked, request id and user id added.
         $this->app->extend(ContextLogProcessor::class, fn ($processor) => new LogProcessor($processor));
@@ -83,6 +92,8 @@ class FoundationServiceProvider extends BaseServiceProvider
         // Lists every module's forms share; their choices are in master data.
         MasterList::define(PersonGender::LIST, 'Gender', PersonGender::OPTIONS);
         Phone::defineList();
+        // The status of new tables and their metas.
+        MasterList::define(EntityStatus::LIST, 'Status', EntityStatus::NAMES, locked: true);
 
         // public/ (admin screen scripts and styles), see Support\Assets.
         Assets::registerRoutes();
