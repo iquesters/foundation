@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added (29 Dec): someone else's account, and someone outside the organisation
+- **`Services\Records\OfOrganisation`**: a module's own rules can let someone save a record of an organisation they are not in (the crew of an event). The rules name that one organisation; it is open for that save only. Rules without it work as before.
+- **`Support\Accounts`**: a module asks for the account of a person named by email or mobile number (`Accounts::invite()`); iquesters/user-management finds it or makes one that is not verified. Without that module `Accounts::available()` is false.
+
 ### Added (28 Dec): hooks and messages
 - **`Support\Hook`**: a module says in one line that something happened (`Hook::fire('event.registration.cancelled', $registration, ['by' => 'organiser'])`), others listen (`Hook::listen()`). Heard once the change is saved, never when it is undone; a listener that fails is logged and stops nothing.
 - **`Support\Messages`**: a module declares the messages its people get, with the hook that sends them (`Messages::declare()`). iquesters/notifications sends them; without it nothing is sent, and no module has to ask whether it is installed. See docs/developer/hooks.md.

@@ -3,6 +3,7 @@
 namespace Iquesters\Foundation\Services\Records;
 
 use Illuminate\Support\Facades\DB;
+use Iquesters\Foundation\Services\Entity\EntityScope;
 
 /**
  * One save through the entity API or a business entity, whole or not at all: what the rules
@@ -20,13 +21,15 @@ final class RecordSaver
             throw new \RuntimeException('Record not found');
         }
 
-        return DB::transaction(function () use ($rules, $action, $uid, $input, $save) {
+        $organisation = $rules instanceof OfOrganisation ? $rules->organisationId() : null;
+
+        return DB::transaction(fn () => EntityScope::alsoIn($organisation, function () use ($rules, $action, $uid, $input, $save) {
             $history = new RecordHistory;
             $record = $save($rules ? $rules->prepare($action, $uid, $input) : $input, $history);
             $rules?->history($action, $record, $history);
             $history->queue();
 
             return $record;
-        });
+        }));
     }
 }
