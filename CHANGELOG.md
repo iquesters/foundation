@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ### Added (29 Dec): someone else's account, and someone outside the organisation
 - **`Services\Records\OfOrganisation`**: a module's own rules can let someone save a record of an organisation they are not in (the crew of an event). The rules name that one organisation; it is open for that save only. Rules without it work as before.
+- **`HostAccess::resolveWorkPageUsing()`**: a module names the page of someone who administers nothing but works on the site for a while (the crew of an event). `/dashboard` opens that page for them, and a hosts-only site (`host_admins_only`) lets them in; each page still decides what they may see.
 - **`Support\Accounts`**: a module asks for the account of a person named by email or mobile number (`Accounts::invite()`); iquesters/user-management finds it or makes one that is not verified. Without that module `Accounts::available()` is false.
 
 ### Added (28 Dec): hooks and messages

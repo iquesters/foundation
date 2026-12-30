@@ -17,6 +17,9 @@ use Iquesters\Foundation\Support\PublicSite;
  * out and start hosting (host_open_routes); every other page sends them to
  * Start hosting ("host.start") or to the public site. Guests (the sign-in
  * screens) and the API group are not affected.
+ *
+ * Someone who works here for a while (HostAccess::workPageOf(): the crew of an event) gets in too,
+ * and each page still decides what they may see. On every site that page is their dashboard.
  */
 class EnsureHostAccess
 {
@@ -24,11 +27,14 @@ class EnsureHostAccess
     {
         $conf = ConfProvider::from(Module::FOUNDATION);
         $user = $request->user();
+        if ($user && $request->route()?->getName() === 'dashboard' && $page = HostAccess::workPageOf($user)) {
+            return redirect()->to($page);
+        }
         if (! $conf->host_admins_only || ! $user || $this->isOpen($request, (string) $conf->host_open_routes)) {
             return $next($request);
         }
 
-        if (HostAccess::isHost($user)) {
+        if (HostAccess::isHost($user) || HostAccess::workPageOf($user) !== null) {
             return $next($request);
         }
 
