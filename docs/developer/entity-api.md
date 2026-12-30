@@ -87,7 +87,7 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 - Sort can target declared main fields.
 - Sort can also target declared meta fields when the meta field type is string-like.
 - Meta sorting is currently limited to string-like field types such as `string`, `varchar`, `text`, and `char`.
-- A master data column is filtered by its key (`status=active`), never by the id in the table. An unknown key finds nothing.
+- A master data column is filtered by its key (`status=active`), never by the id in the table. An unknown key finds nothing. `like`, `starts` and `ends` look in the keys too, in any case (`status[like]=act`).
 
 ## Store Flow
 1. Resolve the target table from `{entity_name}` and confirm it exists.
@@ -165,6 +165,8 @@ app(RecordRulesRegistry::class)->forTable('events', AgendaLinkRules::class);
 | `prepare()` | in the transaction, before validation | Returns what to save, in the shape of a normal request. Rows locked here stay locked until it is saved |
 | `history()` | in the transaction, after saving | The module's own words for the history, and its own history tables. For one table, `$record` is the row as the table has it: a status is its master data id |
 | `saved()` | after the commit | Returns the answer's data. `new RecordAnswer($data, 'Room saved.')` gives the message people read too; else it is *Record updated successfully*. For one table, `$record` is again the row itself: don't return it, choose what the page needs or use `EntityPresenter::one()` |
+
+The record must still be of the person's own organisations. Rules that let in someone from outside, such as the crew of an event, also implement `OfOrganisation`: `organisationId()` names the organisation of the record `allows()` said yes to. Only that one is open, and only for this save. Check in `allows()` that the person may, and in `prepare()` everything that is sent.
 
 `prepare()` refuses a save with `RecordRefused`. Nothing is saved, and the answer is `409`:
 

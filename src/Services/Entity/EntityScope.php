@@ -17,6 +17,9 @@ class EntityScope
     /** While withoutActor() runs. */
     private static bool $withoutActor = false;
 
+    /** The organisation that is open too while alsoIn() runs. */
+    private static ?int $alsoIn = null;
+
     public function __construct(private readonly EntitySchemaResolver $schema) {}
 
     /**
@@ -31,6 +34,22 @@ class EntityScope
             return $work();
         } finally {
             self::$withoutActor = $before;
+        }
+    }
+
+    /**
+     * What $work reads and writes may also be of this one organisation: a save that a module's own
+     * rules allowed to someone who isn't in it (Services\Records\OfOrganisation). Null opens none;
+     * inside another alsoIn() that one's stays open (a save within a save).
+     */
+    public static function alsoIn(?int $organisationId, callable $work): mixed
+    {
+        $before = self::$alsoIn;
+        self::$alsoIn = $organisationId ?? $before;
+        try {
+            return $work();
+        } finally {
+            self::$alsoIn = $before;
         }
     }
 
@@ -84,7 +103,7 @@ class EntityScope
             $allowed = $resolver->resolveAllowedIds($column);
 
             if ($allowed !== null) {
-                return $allowed;
+                return self::$alsoIn !== null && $column === 'organisation_id' ? [...$allowed, self::$alsoIn] : $allowed;
             }
         }
 

@@ -14,6 +14,7 @@ use Iquesters\Foundation\Services\Records\RecordHistory;
 use Iquesters\Foundation\Services\Records\RecordRulesRegistry;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Tests\Fixtures\HallRunRules;
 use Iquesters\Foundation\Tests\Fixtures\TalkDemo;
 use Iquesters\Foundation\Tests\Fixtures\TalkRules;
 use Iquesters\Foundation\Tests\Fixtures\User;
@@ -222,6 +223,56 @@ class RecordHistoryJobTest extends TestCase
         $broken = new RecordHistoryJob([], [['slug' => 'gone', 'uid' => $uid, 'new' => true, 'payload' => []]], $this->host->id, '2027-01-03 05:55:00');
         $this->assertThrows(fn () => app()->call([$broken, 'handle']), \RuntimeException::class, 'Business entity gone not found');
         $this->assertScoped();
+    }
+
+    public function test_a_modules_rules_open_the_one_organisation_they_name_and_only_for_that_save(): void
+    {
+        $this->organisationSeven();
+        $run = fn (int $organisation) => EntityScope::withoutActor(fn () => app(BusinessEntityRecords::class)->save('hall-run', null, ['run__organisation_id' => $organisation, 'run__status' => 'active'])->uid);
+        [$eight, $nine] = [$run(8), $run(9)];
+        $save = fn (string $uid, array $input = ['run__status' => 'inactive']) => $this->putJson('/api/foundation/v1/business-entity/update/hall-run/'.$uid, $input);
+        app(RecordRulesRegistry::class)->forBusinessEntity('hall-run', HallRunRules::class);
+
+        // The rules say yes, but name no organisation: only the person's own.
+        HallRunRules::$organisation = null;
+        $save($eight)->assertNotFound();
+        HallRunRules::$organisation = 8;
+        $save($eight)->assertOk();
+        $save($nine)->assertNotFound();
+        $this->assertGreaterThanOrEqual(400, $save($eight, ['run__organisation_id' => 9])->getStatusCode());
+        $inactive = MasterList::id('entity_status', 'inactive');
+        $this->assertDatabaseHas('hall_runs', ['uid' => $eight, 'organisation_id' => 8, 'status' => $inactive]);
+        $this->assertDatabaseMissing('hall_runs', ['uid' => $nine, 'status' => $inactive]);
+        // Closed again after the save, also after one that was refused.
+        $this->assertSame([7], app(EntityScope::class)->allowedIds('organisation_id'));
+    }
+
+    public function test_a_save_within_such_a_save_has_the_organisation_open_too(): void
+    {
+        $this->organisationSeven();
+        $records = app(BusinessEntityRecords::class);
+        $run = fn (int $organisation) => EntityScope::withoutActor(fn () => $records->save('hall-run', null, ['run__organisation_id' => $organisation, 'run__status' => 'active'])->uid);
+        [$eight, $other, $nine] = [$run(8), $run(8), $run(9)];
+        app(RecordRulesRegistry::class)->forBusinessEntity('hall-run', HallRunRules::class);
+        HallRunRules::$organisation = 8;
+        $put = fn () => $this->putJson('/api/foundation/v1/business-entity/update/hall-run/'.$eight, ['run__status' => 'inactive']);
+        $inactive = MasterList::id('entity_status', 'inactive');
+
+        try {
+            // By the module's own code, without rules: of the same organisation.
+            HallRunRules::$within = fn () => $records->save('hall-run', $other, ['run__status' => 'inactive']);
+            $put()->assertOk();
+            $this->assertDatabaseHas('hall_runs', ['uid' => $other, 'status' => $inactive]);
+            // Not of a third one: refused, and the outer save with it.
+            DB::table('hall_runs')->where('uid', $eight)->update(['status' => MasterList::id('entity_status', 'active')]);
+            HallRunRules::$within = fn () => $records->save('hall-run', $nine, ['run__status' => 'inactive']);
+            $this->assertGreaterThanOrEqual(400, $put()->getStatusCode());
+            $this->assertDatabaseMissing('hall_runs', ['uid' => $nine, 'status' => $inactive]);
+            $this->assertDatabaseMissing('hall_runs', ['uid' => $eight, 'status' => $inactive]);
+        } finally {
+            HallRunRules::$within = null;
+        }
+        $this->assertSame([7], app(EntityScope::class)->allowedIds('organisation_id'));
     }
 
     public function test_the_organisation_of_a_history_is_checked_while_the_person_is_signed_in(): void

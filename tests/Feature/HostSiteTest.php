@@ -77,9 +77,33 @@ class HostSiteTest extends TenantAuthorizationFixture
         $this->actingAs($this->makeUser('super-admin'))->get('/_host/dashboard')->assertOk();
     }
 
+    public function test_someone_who_works_here_gets_in_and_their_page_is_their_dashboard(): void
+    {
+        $crew = $this->makeUser();
+        HostAccess::resolveWorkPageUsing(fn ($user) => $user->is($crew) ? '/_host/work' : null);
+        Route::middleware('web')->get('/_host/work', fn () => 'work');
+
+        // Their dashboard on every site, hosts only or not.
+        $this->actingAs($crew)->get('/_host/dashboard')->assertRedirect('/_host/work');
+        $this->conf()->host_admins_only = true;
+        $this->actingAs($crew)->get('/_host/dashboard')->assertRedirect('/_host/work');
+        $this->actingAs($crew)->get('/_host/work')->assertOk();
+        $this->actingAs($crew)->getJson('/_host/data')->assertOk();
+
+        // Nobody else, and someone who administers an organisation keeps the site's dashboard.
+        $this->actingAs($this->makeUser())->get('/_host/work')->assertForbidden();
+        HostAccess::resolveWorkPageUsing(fn () => '/_host/work');
+        $this->actingAs($this->admin())->get('/_host/dashboard')->assertOk();
+
+        // Their work is over.
+        HostAccess::resolveWorkPageUsing(fn () => null);
+        $this->actingAs($crew)->get('/_host/work')->assertForbidden();
+    }
+
     protected function tearDown(): void
     {
         HostAccess::resolveUsing(null);
+        HostAccess::resolveWorkPageUsing(null);
         parent::tearDown();
     }
 

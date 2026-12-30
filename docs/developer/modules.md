@@ -80,6 +80,24 @@ Local seeders:
 
 ---
 
+## Someone Else's Account
+
+A module can name a person by email or mobile number, e.g. an organiser adding crew to an event. user-management finds the account or makes one that is not verified:
+
+```php
+use Iquesters\Foundation\Support\Accounts;
+
+if (Accounts::available()) {                          // false without iquesters/user-management
+    $user = Accounts::invite($contact, $name);        // InvalidArgumentException: what is wrong, in words for the form
+}
+Accounts::maskedAddress($user);                        // "ra**@gmail.com", for a list
+Accounts::isVerified($user);                           // has signed in with that address
+```
+
+Call it in the transaction of your own save: undone together. Nobody is told; send your own message.
+
+---
+
 ## Notes
 
 * Business logic resides in packages

@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (30 Dec): after the review
+- **A save within a save keeps the organisation that is open** (`EntityScope::alsoIn()`): something a module's rules save themselves, while saving a record of an organisation the person is not in, was refused. Nothing in our modules did this yet.
+- **`like`, `starts` and `ends` on a master data column look in the keys** (`status[like]=act`). Before, they compared the text with the id in the table and found nothing, or the wrong rows. `MasterList::savedKeys()` gives a list's ids with their keys.
+
+### Added (29 Dec): someone else's account, and someone outside the organisation
+- **`Services\Records\OfOrganisation`**: a module's own rules can let someone save a record of an organisation they are not in (the crew of an event). The rules name that one organisation; it is open for that save only. Rules without it work as before.
+- **`HostAccess::resolveWorkPageUsing()`**: a module names the page of someone who administers nothing but works on the site for a while (the crew of an event). `/dashboard` opens that page for them, and a hosts-only site (`host_admins_only`) lets them in; each page still decides what they may see.
+- **`Support\Accounts`**: a module asks for the account of a person named by email or mobile number (`Accounts::invite()`); iquesters/user-management finds it or makes one that is not verified. Without that module `Accounts::available()` is false.
+
 ### Added (28 Dec): hooks and messages
 - **`Support\Hook`**: a module says in one line that something happened (`Hook::fire('event.registration.cancelled', $registration, ['by' => 'organiser'])`), others listen (`Hook::listen()`). Heard once the change is saved, never when it is undone; a listener that fails is logged and stops nothing.
 - **`Support\Messages`**: a module declares the messages its people get, with the hook that sends them (`Messages::declare()`). iquesters/notifications sends them; without it nothing is sent, and no module has to ask whether it is installed. See docs/developer/hooks.md.

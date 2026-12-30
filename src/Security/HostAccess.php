@@ -28,6 +28,25 @@ final class HostAccess
         self::$organisations = $resolver;
     }
 
+    /** @var (callable(mixed): ?string)|null */
+    private static $workPage = null;
+
+    /**
+     * Someone who administers nothing but works here for a while (event: the crew of an event).
+     *
+     * @param  (callable(mixed): ?string)|null  $resolver  the address of the page they work on; null: none
+     */
+    public static function resolveWorkPageUsing(?callable $resolver): void
+    {
+        self::$workPage = $resolver;
+    }
+
+    /** Their page, which is also their dashboard. Null for a host, who has the site's own. */
+    public static function workPageOf($user): ?string
+    {
+        return $user && self::$workPage !== null && ! self::isHost($user) ? (self::$workPage)($user) : null;
+    }
+
     /** super-admin, org-admin (of this organisation) or user */
     public static function roleIn($user, ?int $organisationId): string
     {
