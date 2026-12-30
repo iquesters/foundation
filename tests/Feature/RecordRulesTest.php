@@ -202,6 +202,12 @@ class RecordRulesTest extends TestCase
         $this->assertSame(['Welcome'], $titles('status[neq]=live'));
         $this->assertSame(['Welcome', 'Panel'], $titles('status[in]=live,planned'));
         $this->assertSame([], $titles('status=sleeping'));
+        // Part of the word: of the key, never of the id in the table.
+        $this->assertSame(['Panel'], $titles('status[like]=IV'));
+        $this->assertSame(['Panel'], $titles('status[starts]=li'));
+        $this->assertSame(['Welcome'], $titles('status[ends]=ned'));
+        $this->assertSame([], $titles('status[starts]=ive'));
+        $this->assertSame([], $titles('status[like]='.MasterList::id('talk_status', 'live')));
 
         // Without a list in its definition a status is the system's, as before.
         $this->registerDemoEntities();

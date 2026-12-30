@@ -246,12 +246,29 @@ class DynamicEntityListQuery
         }
 
         if (in_array($op, [EntityListParams::OP_LIKE, EntityListParams::OP_STARTS, EntityListParams::OP_ENDS], true)) {
+            if ($list !== null) {
+                $this->query->whereIn($field, $this->idsOfKeysLike($list, $op, (string) $value));
+
+                return;
+            }
             $this->query->where($field, 'LIKE', $this->buildLikeValue($op, $value));
 
             return;
         }
 
         $this->query->where($field, $this->mapOperator($op), $cast($value));
+    }
+
+    /** @return array<int, int> the ids of the list's keys that have this text (any case): none, no row */
+    private function idsOfKeysLike(string $list, string $op, string $text): array
+    {
+        $text = mb_strtolower($text);
+
+        return array_keys(array_filter(array_map(mb_strtolower(...), MasterList::savedKeys($list)), fn (string $key) => match ($op) {
+            EntityListParams::OP_STARTS => str_starts_with($key, $text),
+            EntityListParams::OP_ENDS => str_ends_with($key, $text),
+            default => str_contains($key, $text),
+        }));
     }
 
     private function applyMetaFilter(string $field, string $op, mixed $value): void

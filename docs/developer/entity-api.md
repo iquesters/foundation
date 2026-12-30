@@ -87,7 +87,7 @@ GET /api/foundation/v1/entity/list/users?status=active&name[like]=john&created_a
 - Sort can target declared main fields.
 - Sort can also target declared meta fields when the meta field type is string-like.
 - Meta sorting is currently limited to string-like field types such as `string`, `varchar`, `text`, and `char`.
-- A master data column is filtered by its key (`status=active`), never by the id in the table. An unknown key finds nothing.
+- A master data column is filtered by its key (`status=active`), never by the id in the table. An unknown key finds nothing. `like`, `starts` and `ends` look in the keys too, in any case (`status[like]=act`).
 
 ## Store Flow
 1. Resolve the target table from `{entity_name}` and confirm it exists.

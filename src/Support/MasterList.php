@@ -118,6 +118,12 @@ final class MasterList
         return self::rows($list)['ids'][$key] ?? throw new LogicException("Master data has no \"{$key}\" in the list {$list}.");
     }
 
+    /** @return array<int, string> every id a table may hold of this list => its key, also of rows hidden or deleted since */
+    public static function savedKeys(string $list): array
+    {
+        return array_map('strval', self::rows($list)['keys']);
+    }
+
     /** The key of a saved id, also of a row that was hidden or deleted since; null: not one of this list. */
     public static function keyOf(string $list, int|string|null $id): ?string
     {

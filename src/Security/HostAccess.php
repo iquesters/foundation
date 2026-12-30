@@ -34,7 +34,7 @@ final class HostAccess
     /**
      * Someone who administers nothing but works here for a while (event: the crew of an event).
      *
-     * @param (callable(mixed): ?string)|null $resolver the address of the page they work on; null: none
+     * @param  (callable(mixed): ?string)|null  $resolver  the address of the page they work on; null: none
      */
     public static function resolveWorkPageUsing(?callable $resolver): void
     {

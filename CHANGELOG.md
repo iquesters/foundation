@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed (30 Dec): after the review
+- **A save within a save keeps the organisation that is open** (`EntityScope::alsoIn()`): something a module's rules save themselves, while saving a record of an organisation the person is not in, was refused. Nothing in our modules did this yet.
+- **`like`, `starts` and `ends` on a master data column look in the keys** (`status[like]=act`). Before, they compared the text with the id in the table and found nothing, or the wrong rows. `MasterList::savedKeys()` gives a list's ids with their keys.
+
 ### Added (29 Dec): someone else's account, and someone outside the organisation
 - **`Services\Records\OfOrganisation`**: a module's own rules can let someone save a record of an organisation they are not in (the crew of an event). The rules name that one organisation; it is open for that save only. Rules without it work as before.
 - **`HostAccess::resolveWorkPageUsing()`**: a module names the page of someone who administers nothing but works on the site for a while (the crew of an event). `/dashboard` opens that page for them, and a hosts-only site (`host_admins_only`) lets them in; each page still decides what they may see.

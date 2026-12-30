@@ -2,6 +2,7 @@
 
 namespace Iquesters\Foundation\Tests\Fixtures;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Iquesters\Foundation\Services\Records\OfOrganisation;
 use Iquesters\Foundation\Services\Records\RecordHistory;
@@ -11,6 +12,9 @@ use Iquesters\Foundation\Services\Records\RecordRules;
 class HallRunRules implements OfOrganisation, RecordRules
 {
     public static ?int $organisation = null;
+
+    /** Something these rules save themselves, within the save. */
+    public static ?Closure $within = null;
 
     public function allows(?Authenticatable $user, string $action, ?string $uid, array $input): bool
     {
@@ -27,7 +31,12 @@ class HallRunRules implements OfOrganisation, RecordRules
         return $input;
     }
 
-    public function history(string $action, object $record, RecordHistory $history): void {}
+    public function history(string $action, object $record, RecordHistory $history): void
+    {
+        if (self::$within) {
+            (self::$within)();
+        }
+    }
 
     public function saved(string $action, object $record): mixed
     {

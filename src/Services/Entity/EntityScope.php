@@ -39,12 +39,13 @@ class EntityScope
 
     /**
      * What $work reads and writes may also be of this one organisation: a save that a module's own
-     * rules allowed to someone who isn't in it (Services\Records\OfOrganisation).
+     * rules allowed to someone who isn't in it (Services\Records\OfOrganisation). Null opens none;
+     * inside another alsoIn() that one's stays open (a save within a save).
      */
     public static function alsoIn(?int $organisationId, callable $work): mixed
     {
         $before = self::$alsoIn;
-        self::$alsoIn = $organisationId;
+        self::$alsoIn = $organisationId ?? $before;
         try {
             return $work();
         } finally {
